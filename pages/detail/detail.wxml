@@ -1,0 +1,29 @@
+<view wx:if="{{!item}}" class="empty">物品不存在或已删除</view>
+<block wx:else>
+  <image wx:if="{{item.photo}}" class="cover" src="{{item.photo}}" mode="aspectFill" bindtap="preview" />
+
+  <view class="card">
+    <view class="title">{{item.name}}</view>
+    <view class="{{item.status}}">{{item.statusText}}<text wx:if="{{item.expiry}}" class="muted">（{{item.expiry}}）</text></view>
+  </view>
+
+  <view class="card qty">
+    <view class="btn-round" bindtap="minus">－</view>
+    <view class="qty-num">{{item.qty}}<text class="muted"> {{item.unit}}</text></view>
+    <view class="btn-round" bindtap="plus">＋</view>
+  </view>
+
+  <view class="card">
+    <view class="kv"><text class="k">存放位置</text><text>{{item.location || '-'}}</text></view>
+    <view class="kv"><text class="k">购买日期</text><text>{{item.buyDate || '-'}}</text></view>
+    <view class="kv"><text class="k">购买价格</text><text>{{item.price === '' || item.price == null ? '-' : '¥' + item.price}}</text></view>
+    <view class="kv"><text class="k">购买平台</text><text>{{item.platform || '-'}}</text></view>
+    <view class="kv" wx:if="{{item.expiryMode === 'produce' && item.produceDate}}"><text class="k">生产日期</text><text>{{item.produceDate}}（保质 {{item.shelfDays}} 天）</text></view>
+    <view class="kv"><text class="k">备注</text><text>{{item.note || '-'}}</text></view>
+  </view>
+
+  <view class="actions">
+    <button class="btn" bindtap="edit">编辑</button>
+    <button class="btn-danger btn" bindtap="del">删除</button>
+  </view>
+</block>

@@ -1,0 +1,10 @@
+.empty { text-align: center; color: #999; margin-top: 160rpx; }
+.cover { width: 100%; height: 420rpx; display: block; background: #eee; }
+.title { font-size: 40rpx; font-weight: bold; margin-bottom: 8rpx; }
+.qty { display: flex; align-items: center; justify-content: space-around; }
+.qty-num { font-size: 56rpx; font-weight: bold; }
+.btn-round { width: 100rpx; height: 100rpx; line-height: 96rpx; text-align: center; border-radius: 50rpx; background: #f0f0f0; font-size: 56rpx; }
+.kv { display: flex; padding: 12rpx 0; border-bottom: 1rpx solid #f0f0f0; }
+.k { color: #888; width: 180rpx; flex-shrink: 0; }
+.actions { margin: 30rpx 20rpx 60rpx; }
+.actions .btn { margin-bottom: 20rpx; }

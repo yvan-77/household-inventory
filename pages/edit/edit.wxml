@@ -1,0 +1,60 @@
+<view class="card">
+  <view class="label">照片</view>
+  <view class="photo-row">
+    <image wx:if="{{form.photo}}" class="photo" src="{{form.photo}}" mode="aspectFill" bindtap="choosePhoto" />
+    <view wx:else class="photo add" bindtap="choosePhoto">＋ 拍照/选图</view>
+    <view wx:if="{{form.photo}}" class="link" bindtap="clearPhoto">移除照片</view>
+  </view>
+</view>
+
+<view class="card">
+  <view class="label">名称 *</view>
+  <input class="field" value="{{form.name}}" data-f="name" bindinput="onInput" placeholder="如：牛奶" />
+  <view class="label">存放位置</view>
+  <input class="field" value="{{form.location}}" data-f="location" bindinput="onInput" placeholder="如：冰箱冷藏、厨房柜子" />
+  <view class="two">
+    <view class="half">
+      <view class="label">剩余数量 *</view>
+      <input class="field" type="digit" value="{{form.qty}}" data-f="qty" bindinput="onInput" />
+    </view>
+    <view class="half">
+      <view class="label">单位</view>
+      <input class="field" value="{{form.unit}}" data-f="unit" bindinput="onInput" placeholder="个/瓶/包" />
+    </view>
+  </view>
+</view>
+
+<view class="card">
+  <view class="label">购买日期</view>
+  <picker mode="date" value="{{form.buyDate}}" data-f="buyDate" bindchange="onInput">
+    <view class="field">{{form.buyDate || '请选择'}}</view>
+  </picker>
+
+  <view class="label">保质期（二选一，最终都换算成到期日）</view>
+  <radio-group bindchange="onModeChange">
+    <label class="radio"><radio value="date" checked="{{form.expiryMode === 'date'}}" />直接填到期日</label>
+    <label class="radio"><radio value="produce" checked="{{form.expiryMode === 'produce'}}" />生产日期 + 保质天数</label>
+  </radio-group>
+
+  <picker wx:if="{{form.expiryMode === 'date'}}" mode="date" value="{{form.expiryDate}}" data-f="expiryDate" bindchange="onInput">
+    <view class="field">{{form.expiryDate || '选择到期日'}}</view>
+  </picker>
+  <block wx:else>
+    <picker mode="date" value="{{form.produceDate}}" data-f="produceDate" bindchange="onInput">
+      <view class="field">{{form.produceDate || '选择生产日期'}}</view>
+    </picker>
+    <input class="field" type="number" value="{{form.shelfDays}}" data-f="shelfDays" bindinput="onInput" placeholder="保质天数，如 180" />
+  </block>
+  <view class="muted" wx:if="{{expiryPreview}}">到期日：{{expiryPreview}}</view>
+</view>
+
+<view class="card">
+  <view class="label">购买价格（元）</view>
+  <input class="field" type="digit" value="{{form.price}}" data-f="price" bindinput="onInput" placeholder="下次购买时可对比" />
+  <view class="label">购买平台</view>
+  <input class="field" value="{{form.platform}}" data-f="platform" bindinput="onInput" placeholder="如：盒马、京东、山姆" />
+  <view class="label">备注</view>
+  <textarea class="field area" value="{{form.note}}" data-f="note" bindinput="onInput" auto-height />
+</view>
+
+<button class="btn save" bindtap="save">保存</button>

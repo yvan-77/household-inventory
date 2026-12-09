@@ -1,0 +1,23 @@
+<view class="bar">
+  <input class="search" placeholder="按名称搜索" value="{{keyword}}" bindinput="onSearch" confirm-type="search" />
+</view>
+
+<scroll-view scroll-x class="chips" wx:if="{{locations.length}}">
+  <view class="chip {{location === '' ? 'active' : ''}}" data-loc="" bindtap="onPickLocation">全部</view>
+  <view wx:for="{{locations}}" wx:key="*this" class="chip {{location === item ? 'active' : ''}}" data-loc="{{item}}" bindtap="onPickLocation">{{item}}</view>
+</scroll-view>
+
+<view wx:if="{{total === 0}}" class="empty">还没有物品，点右下角「＋」添加</view>
+<view wx:elif="{{list.length === 0}}" class="empty">没有符合条件的物品</view>
+
+<view class="card row" wx:for="{{list}}" wx:key="id" data-id="{{item.id}}" bindtap="openDetail">
+  <image wx:if="{{item.photo}}" class="thumb" src="{{item.photo}}" mode="aspectFill" />
+  <view wx:else class="thumb ph">无图</view>
+  <view class="info">
+    <view class="name">{{item.name}}</view>
+    <view class="muted">{{item.location || '未填位置'}} · 剩 {{item.qty}}{{item.unit}}</view>
+    <view class="{{item.status}}">{{item.statusText}}<text wx:if="{{item.expiry}}" class="muted">（{{item.expiry}}）</text></view>
+  </view>
+</view>
+
+<view class="fab" bindtap="add">＋</view>
