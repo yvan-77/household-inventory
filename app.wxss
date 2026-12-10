@@ -1,9 +1,135 @@
-page { background: #f6f6f6; color: #222; font-size: 28rpx; }
-.card { background: #fff; border-radius: 12rpx; margin: 20rpx; padding: 24rpx; }
-.btn { background: #07c160; color: #fff; border-radius: 8rpx; }
-.btn-danger { background: #fff; color: #fa5151; border: 1rpx solid #fa5151; }
-.expired { color: #fa5151; }
-.soon { color: #ff8c00; }
-.ok { color: #07c160; }
-.none { color: #999; }
-.muted { color: #888; font-size: 24rpx; }
+/* iOS 系统风（浅色）。所有颜色只在这里的 page 变量块里定义，页面 wxss 一律用 var(--xxx) 引用（tests/check-project.js 会检查）。
+   尺寸用 rpx：1rpx 在 375px 宽的 iPhone SE 上是 0.5px，细分隔线直接用 1rpx。
+   选择器只用 class（不用 * 通配、属性选择器、+ > ~ 组合符），因为小程序 wxss 对它们的支持不完整。 */
+page {
+  /* 背景与内容 */
+  --bg: #F2F2F7;
+  --card: #FFFFFF;
+  --fill: #E3E3E8;
+  --fill-press: #EDEDF1;
+  --sep: #E5E5EA;
+  /* 文字 */
+  --text: #1C1C1E;
+  --text-2: #8E8E93;
+  --on-primary: #FFFFFF;
+  /* 主色 */
+  --primary: #007AFF;
+  --primary-soft: #E5F1FF;
+  /* 状态色只用在状态上。-soft 是药丸底色，-ink 是药丸文字色（同色相、略深，保证浅底上可读） */
+  --red: #FF3B30;
+  --red-soft: #FFE5E3;
+  --red-ink: #D70015;
+  --orange: #FF9500;
+  --orange-soft: #FFF1DB;
+  --orange-ink: #B25E00;
+  --green: #34C759;
+  --green-soft: #E3F6E8;
+  --green-ink: #1C8A3C;
+  /* 阴影与遮罩（很轻） */
+  --shadow-sm: 0 2rpx 8rpx rgba(0, 0, 0, 0.08);
+  --shadow-fab: 0 8rpx 24rpx rgba(0, 122, 255, 0.35);
+  --scrim: rgba(0, 0, 0, 0.5);
+  --shimmer: rgba(255, 255, 255, 0.7);
+  --on-primary-faint: rgba(255, 255, 255, 0.35);
+  /* 圆角 */
+  --radius: 24rpx;
+  --radius-thumb: 18rpx;
+
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif;
+  font-size: 30rpx;
+  line-height: 1.45;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+button::after { border: none; }
+
+/* ---------- 文字层级 ---------- */
+.large-title { font-size: 56rpx; font-weight: 700; line-height: 1.2; letter-spacing: 1rpx; }
+.title { font-size: 34rpx; font-weight: 600; margin-bottom: 8rpx; }
+.muted { color: var(--text-2); font-size: 26rpx; }
+.danger { color: var(--red); }
+
+/* ---------- 卡片与分组列表 ---------- */
+.card { background: var(--card); border-radius: var(--radius); margin: 24rpx; padding: 28rpx; }
+.group-title { color: var(--text-2); font-size: 24rpx; margin: 40rpx 56rpx 12rpx; }
+.group { background: var(--card); border-radius: var(--radius); margin: 24rpx; overflow: hidden; }
+/* 每个 cell 在顶部画分隔线；group-in 上移 1rpx，让第一条线被 group 的 overflow 裁掉，这样不需要兄弟选择器 */
+.group-in { margin-top: -1rpx; }
+.cell { position: relative; display: flex; align-items: center; box-sizing: border-box; min-height: 96rpx; padding: 22rpx 28rpx; background: var(--card); transition: background-color 0.2s; }
+.cell::before { content: ''; position: absolute; top: 0; left: 28rpx; right: 0; height: 1rpx; background: var(--sep); }
+.cell-hover { background: var(--fill-press); }
+.cell-col { display: block; }
+.cell-label { flex-shrink: 0; width: 200rpx; color: var(--text); }
+.cell-value { flex: 1; min-width: 0; text-align: right; color: var(--text-2); word-break: break-all; }
+.cell-input { flex: 1; min-width: 0; text-align: right; min-height: 44rpx; }
+.chevron { color: var(--text-2); margin-left: 12rpx; font-size: 28rpx; }
+
+/* ---------- 状态药丸：浅底 + 同色相字 ---------- */
+.pill { display: inline-block; padding: 2rpx 16rpx; border-radius: 999rpx; font-size: 22rpx; font-weight: 600; line-height: 1.6; margin-right: 8rpx; }
+.pill-expired, .pill-disabled { background: var(--red-soft); color: var(--red-ink); }
+.pill-soon, .pill-pending { background: var(--orange-soft); color: var(--orange-ink); }
+.pill-ok, .pill-approved { background: var(--green-soft); color: var(--green-ink); }
+.pill-none { background: var(--fill); color: var(--text-2); }
+
+/* ---------- 按钮 ---------- */
+.btn { display: block; box-sizing: border-box; height: 88rpx; line-height: 88rpx; padding: 0; margin: 24rpx 24rpx 0; border-radius: var(--radius); background: var(--primary); color: var(--on-primary); font-size: 32rpx; font-weight: 600; text-align: center; transition: opacity 0.15s; }
+.btn-hover { opacity: 0.7; }
+.btn-danger { background: var(--card); color: var(--red); }
+.btn-light { background: var(--primary-soft); color: var(--primary); }
+
+/* 小操作按钮（管理页的 通过/拒绝/重命名 等） */
+.op { padding: 8rpx 24rpx; margin-left: 16rpx; border-radius: 999rpx; background: var(--primary-soft); color: var(--primary); font-size: 26rpx; text-align: center; transition: opacity 0.15s; }
+.op.danger { background: var(--red-soft); color: var(--red-ink); }
+.op-hover { opacity: 0.6; }
+
+/* ---------- 分段控件 ---------- */
+.seg { display: flex; margin: 16rpx 24rpx; padding: 4rpx; border-radius: 20rpx; background: var(--fill); }
+.seg-item { flex: 1; padding: 12rpx 0; border-radius: 16rpx; text-align: center; color: var(--text-2); font-size: 26rpx; transition: background-color 0.2s, color 0.2s; }
+.seg-item.active { background: var(--card); color: var(--text); font-weight: 600; box-shadow: var(--shadow-sm); }
+.seg-count { margin-left: 6rpx; font-size: 22rpx; }
+
+/* ---------- 横向滑动胶囊 ---------- */
+.chips { white-space: nowrap; padding: 8rpx 24rpx; box-sizing: border-box; }
+.chip { display: inline-block; padding: 10rpx 28rpx; margin-right: 16rpx; border-radius: 999rpx; background: var(--card); color: var(--text); font-size: 26rpx; transition: background-color 0.2s, color 0.2s; }
+.chip.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+
+/* ---------- 搜索框 ---------- */
+.search-bar { display: flex; align-items: center; margin: 8rpx 24rpx; padding: 0 24rpx; height: 72rpx; border-radius: 20rpx; background: var(--fill); }
+.search-icon { position: relative; width: 28rpx; height: 28rpx; margin-right: 16rpx; flex-shrink: 0; }
+.search-icon::before { content: ''; position: absolute; left: 0; top: 0; width: 18rpx; height: 18rpx; border: 4rpx solid var(--text-2); border-radius: 50%; }
+.search-icon::after { content: ''; position: absolute; left: 20rpx; top: 22rpx; width: 12rpx; height: 4rpx; background: var(--text-2); border-radius: 2rpx; transform: rotate(45deg); transform-origin: 0 0; }
+.search-input { flex: 1; min-width: 0; font-size: 28rpx; }
+
+/* ---------- 浮动按钮 ---------- */
+.fab { position: fixed; right: 40rpx; bottom: calc(48rpx + env(safe-area-inset-bottom)); width: 112rpx; height: 112rpx; line-height: 104rpx; text-align: center; border-radius: 56rpx; background: var(--primary); color: var(--on-primary); font-size: 64rpx; box-shadow: var(--shadow-fab); transition: opacity 0.15s, transform 0.15s; }
+.fab-hover { opacity: 0.85; transform: scale(0.94); }
+
+/* ---------- 空状态 / 加载 / 错误（统一样式） ---------- */
+.empty { text-align: center; color: var(--text-2); padding: 160rpx 48rpx 0; font-size: 28rpx; }
+.empty-title { color: var(--text); font-size: 34rpx; font-weight: 600; margin-bottom: 8rpx; }
+
+/* 页面底部留白：给浮动按钮和安全区让位 */
+.safe-bottom { height: calc(176rpx + env(safe-area-inset-bottom)); }
+
+/* ---------- 加载动画（很轻：只用 transform / opacity，不触发重排）---------- */
+/* 骨架屏：灰色占位块是静态的，整组只有一层光泽 sk-sweep 在动（1 个动画元素，低端机也轻） */
+.sk-wrap { position: relative; overflow: hidden; }
+.sk { background: var(--fill); border-radius: 10rpx; }
+.sk-thumb { width: 120rpx; height: 120rpx; border-radius: var(--radius-thumb); flex-shrink: 0; }
+.sk-lines { flex: 1; min-width: 0; margin-left: 24rpx; }
+.sk-line { height: 28rpx; margin: 10rpx 0; }
+.sk-line-short { width: 55%; }
+.sk-line-tiny { width: 30%; height: 24rpx; }
+.sk-sweep { position: absolute; top: 0; bottom: 0; left: 0; width: 60%; background: linear-gradient(90deg, transparent, var(--shimmer), transparent); transform: translateX(-100%); animation: sk-sweep 1.4s linear infinite; }
+@keyframes sk-sweep { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+
+/* 数据回来后内容轻微淡入 */
+.fade-in { animation: fade-in 0.18s ease-out; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* 小转圈：页面加载、按钮里的等待 */
+.spinner { display: inline-block; width: 36rpx; height: 36rpx; box-sizing: border-box; border: 4rpx solid var(--fill); border-top-color: var(--primary); border-radius: 50%; vertical-align: middle; animation: spin 0.8s linear infinite; }
+.spinner-light { border-color: var(--on-primary-faint); border-top-color: var(--on-primary); margin-right: 12rpx; }
+@keyframes spin { to { transform: rotate(360deg); } }
