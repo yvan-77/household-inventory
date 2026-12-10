@@ -2,8 +2,6 @@
 // 1) 纯逻辑：邀请码、成员校验、字段校验；2) 用内存假 wx-server-sdk 跑一遍云函数入口的流程。
 // 假 SDK 只实现云函数用到的那几个数据库调用，不代表真实云数据库行为。
 const assert = require('assert')
-const Module = require('module')
-const path = require('path')
 const store = require('../utils/store.js')
 const fam = require('../cloudfunctions/family/lib.js')
 const itm = require('../cloudfunctions/items/lib.js')
@@ -71,59 +69,13 @@ assert.strictEqual(itm.validateDelta(1001), false)
 ;[[1, -1], [0.1, 0.2], [0, -1], [2, 1]].forEach(a => assert.strictEqual(itm.clampQty(a[0], a[1]), store.clampQty(a[0], a[1])))
 
 // ---------- 内存假 SDK + 云函数入口流程 ----------
-const tables = { families: [], items: [] }
-let seq = 0
-let openid = 'u1'
-const deleted = []
-const matches = (doc, where) => Object.keys(where).every(k =>
-  Array.isArray(doc[k]) ? doc[k].indexOf(where[k]) !== -1 : doc[k] === where[k])
-const fakeDb = {
-  command: {
-    addToSet: v => ({ op: 'addToSet', v }),
-    pull: v => ({ op: 'pull', v })
-  },
-  collection(name) {
-    const rows = tables[name]
-    const query = (where, skip, lim) => ({
-      skip: n => query(where, n, lim),
-      limit: n => query(where, skip, n),
-      get: async () => ({ data: rows.filter(d => matches(d, where)).slice(skip, lim == null ? undefined : skip + lim).map(d => JSON.parse(JSON.stringify(d))) }),
-      remove: async () => { tables[name] = tables[name].filter(d => !matches(d, where)) }
-    })
-    return Object.assign(query({}, 0, null), {
-      where: w => query(w, 0, null),
-      add: async ({ data }) => { const _id = 'id' + (++seq); rows.push(Object.assign({ _id, _openid: openid }, JSON.parse(JSON.stringify(data)))); return { _id } },
-      doc: id => ({
-        get: async () => { const d = rows.find(x => x._id === id); if (!d) throw new Error('document does not exist'); return { data: JSON.parse(JSON.stringify(d)) } },
-        update: async ({ data }) => {
-          const d = rows.find(x => x._id === id)
-          Object.keys(data).forEach(k => {
-            const val = data[k]
-            if (val && val.op === 'addToSet') { if (d[k].indexOf(val.v) === -1) d[k].push(val.v) }
-            else if (val && val.op === 'pull') d[k] = d[k].filter(x => x !== val.v)
-            else d[k] = val
-          })
-        },
-        remove: async () => { const i = rows.findIndex(x => x._id === id); if (i >= 0) rows.splice(i, 1) }
-      })
-    })
-  }
-}
-const fakeSdk = {
-  DYNAMIC_CURRENT_ENV: 'DYNAMIC',
-  init: opt => { fakeSdk.initOpt = opt },
-  database: () => fakeDb,
-  getWXContext: () => ({ OPENID: openid }),
-  deleteFile: async ({ fileList }) => { deleted.push.apply(deleted, fileList) }
-}
-const origLoad = Module._load
-Module._load = function (req) { return req === 'wx-server-sdk' ? fakeSdk : origLoad.apply(this, arguments) }
-const familyFn = require('../cloudfunctions/family/index.js').main
-const itemsFn = require('../cloudfunctions/items/index.js').main
-Module._load = origLoad
-assert.strictEqual(fakeSdk.initOpt.env, 'DYNAMIC', '云函数使用 DYNAMIC_CURRENT_ENV')
-
-const as = (who, fn, ev) => { openid = who; return fn(ev) }
+const fake = require('./fake-sdk.js')
+const tables = fake.tables, deleted = fake.deleted, as = fake.as
+const familyFn = fake.loadFn('family')
+const itemsFn = fake.loadFn('items')
+assert.strictEqual(fake.sdk.initOpt.env, 'DYNAMIC', '云函数使用 DYNAMIC_CURRENT_ENV')
+// 这些用户都已通过白名单审核（白名单本身见 tests/auth.test.js）
+;['u1', 'u2', 'u3', 'u9'].forEach(id => tables.users.push({ _id: id, role: 'member', status: 'approved' }))
 
 ;(async () => {
   // 未加入家庭

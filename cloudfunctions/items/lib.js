@@ -1,12 +1,7 @@
 // items 云函数的纯逻辑（不依赖 wx-server-sdk，可用 node 测试）。
 // 日期、数量规则与小程序端 utils/store.js 保持一致（云函数无法 require 小程序目录，故各留一份，tests 里有一致性检查）。
 
-class AppError extends Error {
-  constructor(code, message) {
-    super(message)
-    this.code = code
-  }
-}
+const { AppError } = require('./access.js') // 与其他云函数共用的错误类型
 
 function isMember(family, openid) {
   return !!(openid && family && Array.isArray(family.members) && family.members.indexOf(openid) !== -1)

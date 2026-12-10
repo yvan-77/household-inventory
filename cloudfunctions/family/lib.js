@@ -6,12 +6,7 @@ const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const CODE_LEN = 6
 const MAX_MEMBERS = 20
 
-class AppError extends Error {
-  constructor(code, message) {
-    super(message)
-    this.code = code
-  }
-}
+const { AppError } = require('./access.js') // 与其他云函数共用的错误类型
 
 // randInt(n) 返回 [0, n) 的整数，测试时可注入
 function genInviteCode(randInt) {

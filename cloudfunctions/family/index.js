@@ -2,6 +2,7 @@
 // 身份只信任 cloud.getWXContext().OPENID，不读 event 里的任何用户标识。
 const cloud = require('wx-server-sdk')
 const lib = require('./lib.js')
+const access = require('./access.js')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
@@ -78,6 +79,7 @@ exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID
   try {
     if (!openid) throw new AppError('UNAUTHORIZED', '无法识别用户身份')
+    await access.requireApproved(db, openid) // 白名单：只有 approved 用户能用业务接口
     event = event || {}
     let data
     switch (event.action) {

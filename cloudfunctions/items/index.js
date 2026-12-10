@@ -3,6 +3,7 @@
 // event 里不接受 familyId，避免越权。
 const cloud = require('wx-server-sdk')
 const lib = require('./lib.js')
+const access = require('./access.js')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
@@ -93,6 +94,7 @@ exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID
   try {
     if (!openid) throw new AppError('UNAUTHORIZED', '无法识别用户身份')
+    await access.requireApproved(db, openid) // 白名单：只有 approved 用户能用业务接口
     event = event || {}
     const family = await requireFamily(openid)
     let data
