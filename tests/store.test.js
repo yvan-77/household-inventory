@@ -142,10 +142,48 @@ assert.deepStrictEqual(s.locationsOf(named), ['卧室', '厨房'].sort())
 
 // ---------- 备份包含位置列表和新字段 ----------
 const bk = s.buildBackup({ name: '张家', locations: locs }, named, 0)
-assert.strictEqual(bk.version, 3)
+assert.strictEqual(bk.version, 4)
 assert.deepStrictEqual(bk.family.locations, locs)
 assert.strictEqual(bk.items[0].locationId, 'la')
 assert.strictEqual(bk.items[0].lowStock, 2)
-assert.deepStrictEqual(s.buildBackup(null, [], 0).family, { name: '', locations: [] })
+assert.deepStrictEqual(s.buildBackup(null, [], 0).family, { name: '', locations: [], categories: [] })
+
+// ---------- 分类：名称解析、筛选、四者叠加与数量、备份 ----------
+const cats = [{ id: 'cfood', name: '食物饮品', key: 'food' }, { id: 'cmed', name: '药品', key: 'medicine' }, { id: 'cmine', name: '我的', key: '' }]
+const raw2 = [
+  { name: '牛奶', locationId: 'la', categoryId: 'cfood', qty: 1, lowStock: 2, expiry: '2025-06-12', buyDate: '2025-06-01' },   // 厨房 食物 快过期 低库存
+  { name: '酸奶', locationId: 'la', categoryId: 'cfood', qty: 5, expiry: '2025-06-01', buyDate: '2025-01-01' },               // 厨房 食物 已过期
+  { name: '感冒药', locationId: 'lb', categoryId: 'cmed', qty: 1, lowStock: 1, expiry: '2026-06-01', buyDate: '2025-06-01' },  // 卧室 药品 低库存
+  { name: '牛奶糖', locationId: 'la', categoryId: 'cmine', qty: 9, expiry: '2025-06-11', buyDate: '2025-06-01' },              // 厨房 自建分类 快过期
+  { name: '杂物', locationId: 'la', qty: 9 },                                                                                   // 厨房 未分类
+  { name: '旧', locationId: 'lb', categoryId: 'cdeleted', qty: 9 }                                                             // 分类已不存在 -> 未分类
+]
+const withCat = s.attachCategoryNames(raw2, cats)
+assert.deepStrictEqual(withCat.map(x => x.category), ['食物饮品', '食物饮品', '药品', '我的', '', ''])
+assert.strictEqual(raw2[0].category, undefined)
+const dec3 = s.attachLocationNames(withCat, locs).map(x => s.decorate(x, T))
+const q = opt => s.filterItems(dec3, opt)
+const names3 = (opt, tag) => q(opt).filter(x => s.matchesTag(x, tag || 'all')).map(x => x.name)
+assert.deepStrictEqual(names3({ categoryId: 'cfood' }), ['牛奶', '酸奶'])
+assert.deepStrictEqual(names3({ categoryId: s.NO_CATEGORY }), ['杂物', '旧'])           // 未分类含分类已被删的
+assert.deepStrictEqual(names3({ categoryId: '' }).length, 6)                              // 全部分类
+assert.deepStrictEqual(names3({ categoryId: 'cfood', location: '厨房' }, 'soon'), ['牛奶'])       // 分类 + 位置 + 标签
+assert.deepStrictEqual(names3({ categoryId: 'cfood', location: '厨房' }, 'expired'), ['酸奶'])
+assert.deepStrictEqual(names3({ categoryId: 'cmine', location: '厨房' }, 'soon'), ['牛奶糖'])
+assert.deepStrictEqual(names3({ categoryId: 'cfood', location: '卧室' }), [])
+assert.deepStrictEqual(names3({ categoryId: 'cfood', keyword: '酸' }), ['酸奶'])                   // + 搜索
+assert.deepStrictEqual(names3({ categoryId: s.NO_CATEGORY, location: '厨房', keyword: '杂' }), ['杂物'])
+// 标签上的数字按当前位置、分类、搜索统计
+assert.deepStrictEqual(s.tagCounts(q({ categoryId: 'cfood' })), { all: 2, soon: 1, expired: 1, low: 1 })
+assert.deepStrictEqual(s.tagCounts(q({ categoryId: 'cfood', location: '厨房', keyword: '奶' })), { all: 2, soon: 1, expired: 1, low: 1 })
+assert.deepStrictEqual(s.tagCounts(q({ categoryId: 'cmed' })), { all: 1, soon: 0, expired: 0, low: 1 })
+assert.deepStrictEqual(s.tagCounts(q({ categoryId: s.NO_CATEGORY })), { all: 2, soon: 0, expired: 0, low: 0 })
+assert.deepStrictEqual(s.tagCounts(q({ location: '厨房' })), { all: 4, soon: 2, expired: 1, low: 1 })
+// 备份包含分类列表和物品分类
+const bk2 = s.buildBackup({ name: '张家', locations: locs, categories: cats }, dec3, 0)
+assert.deepStrictEqual(bk2.family.categories, cats)
+assert.strictEqual(bk2.items[0].categoryId, 'cfood')
+assert.strictEqual(bk2.items[0].category, '食物饮品')
+assert.strictEqual(JSON.parse(JSON.stringify(bk2)).family.categories[1].key, 'medicine')
 
 console.log('store.test.js: all assertions passed')

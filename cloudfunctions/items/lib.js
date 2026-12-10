@@ -25,9 +25,9 @@ const isNum = v => typeof v === 'number' && isFinite(v)
 const fail = message => ({ ok: false, message: message })
 
 // 校验并规范化物品输入。只放行白名单字段；familyId 用于校验照片 fileID 属于本家庭，
-// locationIds 是本家庭现有位置的 id 列表，locationId 必须在其中（或为空表示未设置）。
+// locationIds / categoryIds 是本家庭现有位置、分类的 id 列表，locationId / categoryId 必须在其中（或为空表示未设置/未分类）。
 // 成功：{ ok: true, value }；失败：{ ok: false, message }
-function validateItem(input, familyId, locationIds) {
+function validateItem(input, familyId, locationIds, categoryIds) {
   if (!input || typeof input !== 'object') return fail('物品数据不正确')
   const str = (k, max, label) => {
     const v = input[k] == null ? '' : input[k]
@@ -78,6 +78,10 @@ function validateItem(input, familyId, locationIds) {
   const locationId = input.locationId == null ? '' : input.locationId
   if (locationId !== '' && !(typeof locationId === 'string' && (locationIds || []).indexOf(locationId) !== -1)) return fail('存放位置不存在')
   out.locationId = locationId
+
+  const categoryId = input.categoryId == null ? '' : input.categoryId
+  if (categoryId !== '' && !(typeof categoryId === 'string' && (categoryIds || []).indexOf(categoryId) !== -1)) return fail('分类不存在')
+  out.categoryId = categoryId
 
   // 物品照片、放置位置照片：云存储 fileID 形如 cloud://env.bucket/<familyId>/xxx.jpg，路径必须落在本家庭目录下
   for (const [k, label] of [['photo', '照片'], ['placePhoto', '放置位置照片']]) {

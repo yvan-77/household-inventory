@@ -101,13 +101,19 @@ function sortByExpiry(items) {
   })
 }
 
-// keyword 按名称（忽略大小写）；location 为空表示全部
+// 「未分类」筛选值
+const NO_CATEGORY = '__none__'
+
+// keyword 按名称（忽略大小写）；location 按位置名，为空表示全部；
+// categoryId 为空表示全部分类，NO_CATEGORY 表示未分类（没有分类，或分类已不存在），其余按分类 id
 function filterItems(items, opt) {
   const kw = ((opt && opt.keyword) || '').trim().toLowerCase()
   const loc = (opt && opt.location) || ''
+  const cat = (opt && opt.categoryId) || ''
   return items.filter(it =>
     (!kw || String(it.name).toLowerCase().indexOf(kw) !== -1) &&
-    (!loc || it.location === loc))
+    (!loc || it.location === loc) &&
+    (!cat || (cat === NO_CATEGORY ? !it.category : it.categoryId === cat)))
 }
 
 function locationsOf(items) {
@@ -143,6 +149,13 @@ function tagCounts(items) {
   return c
 }
 
+// 把 categoryId 解析成分类名写到 item.category；没有分类或分类已不存在时为 ''（显示「未分类」）
+function attachCategoryNames(items, categories) {
+  const names = {}
+  ;(categories || []).forEach(c => { names[c.id] = c.name })
+  return items.map(it => Object.assign({}, it, { category: names[it.categoryId] || '' }))
+}
+
 // 把 locationId 解析成位置名写到 item.location（供按名称筛选和展示用）；位置已不存在按未设置
 function attachLocationNames(items, locations) {
   const names = {}
@@ -163,19 +176,19 @@ function formatTime(ts) {
   return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())
 }
 
-// 导出备份：当前家庭的物品 + 家庭名 + 位置列表（物品带 locationId 和位置名 location）。照片只含云存储 fileID，不含图片本身。
+// 导出备份：当前家庭的物品 + 家庭名 + 位置列表 + 分类列表（物品带 locationId/location 和 categoryId/category）。照片只含云存储 fileID，不含图片本身。
 function buildBackup(family, items, now) {
   return {
     app: 'household-inventory',
-    version: 3,
+    version: 4,
     exportedAt: new Date(now).toISOString(),
-    family: { name: family ? family.name : '', locations: family && family.locations ? family.locations : [] },
+    family: { name: family ? family.name : '', locations: family && family.locations ? family.locations : [], categories: family && family.categories ? family.categories : [] },
     items: items
   }
 }
 
 module.exports = {
   SOON_DAYS, today, parseDate, calcExpiry, daysLeft, getStatus, statusText,
-  defaultAlertDays, totalShelfDays, alertDaysOf, isLowStock, TAGS, matchesTag, tagCounts, attachLocationNames,
+  defaultAlertDays, totalShelfDays, alertDaysOf, isLowStock, TAGS, matchesTag, tagCounts, attachLocationNames, attachCategoryNames, NO_CATEGORY,
   sortByExpiry, filterItems, locationsOf, decorate, clampQty, buildBackup, formatTime
 }

@@ -18,7 +18,7 @@ assert.strictEqual(store.formatTime(0), '')
 
 // 备份格式
 const b = store.buildBackup({ name: '张家' }, [{ id: 'a', name: '牛奶' }], Date.UTC(2025, 0, 2, 3, 4, 5))
-assert.strictEqual(b.version, 3)
+assert.strictEqual(b.version, 4)
 assert.strictEqual(b.exportedAt, '2025-01-02T03:04:05.000Z')
 assert.strictEqual(b.family.name, '张家')
 assert.strictEqual(b.items.length, 1)

@@ -52,19 +52,36 @@ function newLocationId(randHex) {
   return 'l' + (randHex || crypto.randomBytes(4).toString('hex'))
 }
 
-// 校验位置名。locations 是现有列表，excludeId 用于重命名时排除自己。
-function validateLocationName(raw, locations, excludeId) {
-  if (typeof raw !== 'string') return { ok: false, message: '位置名称不正确' }
+// 校验位置名 / 分类名。list 是现有列表，excludeId 用于重命名时排除自己。label 只用于提示文案。
+function validateListName(raw, list, excludeId, label) {
+  if (typeof raw !== 'string') return { ok: false, message: label + '名称不正确' }
   const name = raw.trim()
-  if (!name) return { ok: false, message: '请填写位置名称' }
-  if (name.length > LOCATION_NAME_MAX) return { ok: false, message: '位置名称最长 ' + LOCATION_NAME_MAX + ' 个字' }
-  if (/[\u0000-\u001f\u007f]/.test(name)) return { ok: false, message: '位置名称含有非法字符' }
-  const dup = (locations || []).some(l => l.id !== excludeId && locationKey(l.name) === locationKey(name))
-  if (dup) return { ok: false, message: '已经有同名的位置了' }
+  if (!name) return { ok: false, message: '请填写' + label + '名称' }
+  if (name.length > LOCATION_NAME_MAX) return { ok: false, message: label + '名称最长 ' + LOCATION_NAME_MAX + ' 个字' }
+  if (/[\u0000-\u001f\u007f]/.test(name)) return { ok: false, message: label + '名称含有非法字符' }
+  const dup = (list || []).some(l => l.id !== excludeId && locationKey(l.name) === locationKey(name))
+  if (dup) return { ok: false, message: '已经有同名的' + label + '了' }
   return { ok: true, value: name }
 }
 
+const validateLocationName = (raw, list, excludeId) => validateListName(raw, list, excludeId, '位置')
+const validateCategoryName = (raw, list, excludeId) => validateListName(raw, list, excludeId, '分类')
+
 function validateLocationId(id) { return typeof id === 'string' && /^l[0-9a-f]{8}$/.test(id) }
+
+// ---------- 物品分类（机制与存放位置相同：内嵌在 families.categories，物品存 categoryId）----------
+// 预置分类带稳定的内部 key，改名不影响自动识别词典（utils/category-rules.js 按 key 找分类）；用户自建分类没有 key。
+const PRESET_CATEGORIES = [
+  { key: 'food', name: '食物饮品' }, { key: 'kitchen', name: '厨房用品' }, { key: 'medicine', name: '药品' },
+  { key: 'daily', name: '日用品' }, { key: 'skincare', name: '护肤' }, { key: 'pet', name: '宠物' }, { key: 'other', name: '其他' }
+]
+const MAX_CATEGORIES = 20
+
+const newCategoryId = randHex => 'c' + (randHex || crypto.randomBytes(4).toString('hex'))
+function validateCategoryId(id) { return typeof id === 'string' && /^c[0-9a-f]{8}$/.test(id) }
+function presetCategories(randHex) {
+  return PRESET_CATEGORIES.map(c => ({ id: newCategoryId(randHex && randHex()), name: c.name, key: c.key }))
+}
 
 // v1/旧数据迁移：预置位置 + 旧物品里出现过的不重复位置文本（超长截断、忽略大小写去重、总数封顶）。
 // 返回 [{id,name}]。randHex 可注入，便于测试。
@@ -92,5 +109,6 @@ function matchLegacyLocation(text, locations) {
 module.exports = {
   ALPHABET, CODE_LEN, MAX_MEMBERS, AppError, genInviteCode, normalizeInviteCode, isMember, validateFamilyName,
   PRESET_LOCATIONS, LOCATION_NAME_MAX, MAX_LOCATIONS, locationKey, newLocationId, validateLocationName, validateLocationId,
+  PRESET_CATEGORIES, MAX_CATEGORIES, newCategoryId, validateCategoryId, validateCategoryName, presetCategories,
   planLocations, matchLegacyLocation
 }

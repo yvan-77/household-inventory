@@ -21,7 +21,7 @@ async function requireFamily(openid) {
 
 // 老数据没有的新字段给安全默认值；迁移前的旧 location 文本不返回（位置以 locationId 为准）
 function toClient(doc) {
-  const o = Object.assign({ locationId: '', placePhoto: '', lowStock: null, alertDays: null }, doc, { id: doc._id })
+  const o = Object.assign({ locationId: '', categoryId: '', placePhoto: '', lowStock: null, alertDays: null }, doc, { id: doc._id })
   delete o._id
   delete o._openid
   delete o.familyId
@@ -39,7 +39,7 @@ async function getOwned(family, id) {
 }
 
 function checked(input, family) {
-  const r = lib.validateItem(input, family._id, (family.locations || []).map(l => l.id))
+  const r = lib.validateItem(input, family._id, (family.locations || []).map(l => l.id), (family.categories || []).map(c => c.id))
   if (!r.ok) throw new AppError('INVALID_INPUT', r.message)
   return r.value
 }
