@@ -38,4 +38,59 @@ function validateFamilyName(raw) {
   return { ok: true, value: v }
 }
 
-module.exports = { ALPHABET, CODE_LEN, MAX_MEMBERS, AppError, genInviteCode, normalizeInviteCode, isMember, validateFamilyName }
+// ---------- 存放位置 ----------
+// 位置列表内嵌在 families 文档的 locations 字段：[{ id, name }]，只有一层。物品存 locationId，
+// 所以重命名位置不需要改物品；删除位置前由云函数检查有没有物品在用。
+const PRESET_LOCATIONS = ['厨房', '卧室', '客厅', '卫生间', '阳台', '储物间']
+const LOCATION_NAME_MAX = 10
+const MAX_LOCATIONS = 50
+
+// 比较名称是否重复：去首尾空格、忽略大小写
+const locationKey = name => String(name == null ? '' : name).trim().toLowerCase()
+
+function newLocationId(randHex) {
+  return 'l' + (randHex || crypto.randomBytes(4).toString('hex'))
+}
+
+// 校验位置名。locations 是现有列表，excludeId 用于重命名时排除自己。
+function validateLocationName(raw, locations, excludeId) {
+  if (typeof raw !== 'string') return { ok: false, message: '位置名称不正确' }
+  const name = raw.trim()
+  if (!name) return { ok: false, message: '请填写位置名称' }
+  if (name.length > LOCATION_NAME_MAX) return { ok: false, message: '位置名称最长 ' + LOCATION_NAME_MAX + ' 个字' }
+  if (/[\u0000-\u001f\u007f]/.test(name)) return { ok: false, message: '位置名称含有非法字符' }
+  const dup = (locations || []).some(l => l.id !== excludeId && locationKey(l.name) === locationKey(name))
+  if (dup) return { ok: false, message: '已经有同名的位置了' }
+  return { ok: true, value: name }
+}
+
+function validateLocationId(id) { return typeof id === 'string' && /^l[0-9a-f]{8}$/.test(id) }
+
+// v1/旧数据迁移：预置位置 + 旧物品里出现过的不重复位置文本（超长截断、忽略大小写去重、总数封顶）。
+// 返回 [{id,name}]。randHex 可注入，便于测试。
+function planLocations(legacyTexts, randHex) {
+  const out = []
+  const seen = {}
+  const push = name => {
+    const k = locationKey(name)
+    if (!k || seen[k] || out.length >= MAX_LOCATIONS) return
+    seen[k] = 1
+    out.push({ id: newLocationId(randHex && randHex()), name: name })
+  }
+  PRESET_LOCATIONS.forEach(push)
+  ;(legacyTexts || []).forEach(t => { if (typeof t === 'string') push(t.trim().slice(0, LOCATION_NAME_MAX).trim()) })
+  return out
+}
+
+// 旧物品的位置文本 -> locations 里的 id；找不到返回 ''
+function matchLegacyLocation(text, locations) {
+  const k = locationKey(String(text || '').trim().slice(0, LOCATION_NAME_MAX))
+  const hit = k && (locations || []).find(l => locationKey(l.name) === k)
+  return hit ? hit.id : ''
+}
+
+module.exports = {
+  ALPHABET, CODE_LEN, MAX_MEMBERS, AppError, genInviteCode, normalizeInviteCode, isMember, validateFamilyName,
+  PRESET_LOCATIONS, LOCATION_NAME_MAX, MAX_LOCATIONS, locationKey, newLocationId, validateLocationName, validateLocationId,
+  planLocations, matchLegacyLocation
+}

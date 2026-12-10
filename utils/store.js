@@ -19,10 +19,11 @@ function parseDate(s) { // 'YYYY-MM-DD' -> UTC 毫秒，非法返回 null
   return fmt(new Date(t)) === s ? t : null // 拒绝 2024-02-31 这类日期
 }
 
-function today() {
-  const n = new Date()
-  return n.getFullYear() + '-' + pad(n.getMonth() + 1) + '-' + pad(n.getDate())
+function dateOf(d) { // 本地时区 Date -> YYYY-MM-DD
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
 }
+
+function today() { return dateOf(new Date()) }
 
 // 到期日统一换算：mode 'date' 直接用 expiryDate；mode 'produce' 用 produceDate + shelfDays。
 // 返回 'YYYY-MM-DD'；信息不全或非法返回 ''（表示未填保质期）。
@@ -44,13 +45,41 @@ function daysLeft(expiry, todayStr) {
   return Math.round((e - t) / DAY)
 }
 
-// expired 已过期 / soon 7 天内(含当天) / ok / none 未填
-function getStatus(expiry, todayStr) {
+// expired 已过期 / soon alertDays 天内(含当天，默认 7) / ok / none 未填
+function getStatus(expiry, todayStr, alertDays) {
   const d = daysLeft(expiry, todayStr)
   if (d === null) return 'none'
   if (d < 0) return 'expired'
-  if (d <= SOON_DAYS) return 'soon'
+  if (d <= (alertDays == null ? SOON_DAYS : alertDays)) return 'soon'
   return 'ok'
+}
+
+// 默认提前提醒天数，按总保质期长度：<=30 天 3 天，<=180 天 14 天，更长 30 天。总保质期未知按最短档。
+function defaultAlertDays(totalDays) {
+  if (totalDays == null || totalDays <= 30) return 3
+  if (totalDays <= 180) return 14
+  return 30
+}
+
+// 总保质期天数：从购买日期（没有就用录入日 createdAt，新物品尚无 createdAt 则用今天）到到期日；没有到期日返回 null
+function totalShelfDays(item, todayStr) {
+  const e = parseDate(item.expiry)
+  if (e === null) return null
+  let start = parseDate(item.buyDate)
+  if (start === null) start = item.createdAt ? parseDate(dateOf(new Date(item.createdAt))) : parseDate(todayStr)
+  return Math.round((e - start) / DAY)
+}
+
+// 物品实际生效的提前提醒天数：用户填了（非负整数）就用用户的，否则按默认规则
+function alertDaysOf(item, todayStr) {
+  const a = item.alertDays
+  if (Number.isInteger(a) && a >= 0) return a
+  return defaultAlertDays(totalShelfDays(item, todayStr))
+}
+
+// 剩余数量 <= 低库存阈值；没填阈值不参与
+function isLowStock(item) {
+  return typeof item.lowStock === 'number' && isFinite(item.lowStock) && Number(item.qty) <= item.lowStock
 }
 
 function statusText(expiry, todayStr) {
@@ -89,10 +118,36 @@ function locationsOf(items) {
 
 // 给列表/详情用的展示字段（wxml 里不能调函数）
 function decorate(item, todayStr) {
+  const alertDays = alertDaysOf(item, todayStr)
   return Object.assign({}, item, {
-    status: getStatus(item.expiry, todayStr),
-    statusText: statusText(item.expiry, todayStr)
+    effectiveAlertDays: alertDays,       // 实际生效的天数（item.alertDays 仍是用户填的值，可能为空）
+    status: getStatus(item.expiry, todayStr, alertDays),
+    statusText: statusText(item.expiry, todayStr),
+    isLow: isLowStock(item)
   })
+}
+
+// 首页顶部标签：all 全部 / soon 快过期 / expired 已过期 / low 剩余少。items 需已 decorate。
+const TAGS = [['all', '全部'], ['soon', '快过期'], ['expired', '已过期'], ['low', '剩余少']]
+
+function matchesTag(item, tag) {
+  if (tag === 'soon') return item.status === 'soon'
+  if (tag === 'expired') return item.status === 'expired'
+  if (tag === 'low') return !!item.isLow
+  return true
+}
+
+function tagCounts(items) {
+  const c = {}
+  TAGS.forEach(t => { c[t[0]] = items.filter(it => matchesTag(it, t[0])).length })
+  return c
+}
+
+// 把 locationId 解析成位置名写到 item.location（供按名称筛选和展示用）；位置已不存在按未设置
+function attachLocationNames(items, locations) {
+  const names = {}
+  ;(locations || []).forEach(l => { names[l.id] = l.name })
+  return items.map(it => Object.assign({}, it, { location: names[it.locationId] || '' }))
 }
 
 // 数量加减，不低于 0；保留一位小数避免浮点误差
@@ -108,18 +163,19 @@ function formatTime(ts) {
   return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())
 }
 
-// 导出备份：当前家庭的物品 + 家庭名。照片只含云存储 fileID，不含图片本身。
+// 导出备份：当前家庭的物品 + 家庭名 + 位置列表（物品带 locationId 和位置名 location）。照片只含云存储 fileID，不含图片本身。
 function buildBackup(family, items, now) {
   return {
     app: 'household-inventory',
-    version: 2,
+    version: 3,
     exportedAt: new Date(now).toISOString(),
-    family: { name: family ? family.name : '' },
+    family: { name: family ? family.name : '', locations: family && family.locations ? family.locations : [] },
     items: items
   }
 }
 
 module.exports = {
   SOON_DAYS, today, parseDate, calcExpiry, daysLeft, getStatus, statusText,
+  defaultAlertDays, totalShelfDays, alertDaysOf, isLowStock, TAGS, matchesTag, tagCounts, attachLocationNames,
   sortByExpiry, filterItems, locationsOf, decorate, clampQty, buildBackup, formatTime
 }

@@ -7,13 +7,27 @@ const tables = { families: [], items: [], users: [] }
 const deleted = []
 const state = { openid: 'u1', seq: 0 }
 const clone = d => JSON.parse(JSON.stringify(d))
-const matches = (doc, where) => Object.keys(where).every(k =>
-  Array.isArray(doc[k]) ? doc[k].indexOf(where[k]) !== -1 : doc[k] === where[k])
+const matches = (doc, where) => Object.keys(where).every(k => {
+  const w = where[k]
+  if (w && w.op === 'exists') return (doc[k] !== undefined) === w.v
+  return Array.isArray(doc[k]) ? doc[k].indexOf(w) !== -1 : doc[k] === w
+})
+function applyPatch(d, data) {
+  Object.keys(data).forEach(k => {
+    const val = data[k]
+    if (val && val.op === 'addToSet') { if (d[k].indexOf(val.v) === -1) d[k].push(val.v) }
+    else if (val && val.op === 'pull') d[k] = d[k].filter(x => x !== val.v)
+    else if (val && val.op === 'remove') delete d[k]
+    else d[k] = clone(val)
+  })
+}
 
 const db = {
   command: {
     addToSet: v => ({ op: 'addToSet', v }),
-    pull: v => ({ op: 'pull', v })
+    pull: v => ({ op: 'pull', v }),
+    exists: v => ({ op: 'exists', v }),
+    remove: () => ({ op: 'remove' })
   },
   collection(name) {
     const rows = () => tables[name]
@@ -21,7 +35,8 @@ const db = {
       skip: n => query(where, n, lim),
       limit: n => query(where, skip, n),
       get: async () => ({ data: rows().filter(d => matches(d, where)).slice(skip, lim == null ? undefined : skip + lim).map(clone) }),
-      remove: async () => { tables[name] = rows().filter(d => !matches(d, where)) }
+      remove: async () => { tables[name] = rows().filter(d => !matches(d, where)) },
+      update: async ({ data }) => { rows().filter(d => matches(d, where)).forEach(d => applyPatch(d, data)) }
     })
     return Object.assign(query({}, 0, null), {
       where: w => query(w, 0, null),
@@ -36,12 +51,7 @@ const db = {
         update: async ({ data }) => {
           const d = rows().find(x => x._id === id)
           if (!d) throw new Error('document does not exist')
-          Object.keys(data).forEach(k => {
-            const val = data[k]
-            if (val && val.op === 'addToSet') { if (d[k].indexOf(val.v) === -1) d[k].push(val.v) }
-            else if (val && val.op === 'pull') d[k] = d[k].filter(x => x !== val.v)
-            else d[k] = val
-          })
+          applyPatch(d, data)
         },
         remove: async () => { const i = rows().findIndex(x => x._id === id); if (i >= 0) rows().splice(i, 1) }
       })

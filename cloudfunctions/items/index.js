@@ -19,11 +19,13 @@ async function requireFamily(openid) {
   return family
 }
 
+// 老数据没有的新字段给安全默认值；迁移前的旧 location 文本不返回（位置以 locationId 为准）
 function toClient(doc) {
-  const o = Object.assign({}, doc, { id: doc._id })
+  const o = Object.assign({ locationId: '', placePhoto: '', lowStock: null, alertDays: null }, doc, { id: doc._id })
   delete o._id
   delete o._openid
   delete o.familyId
+  delete o.location
   return o
 }
 
@@ -37,7 +39,7 @@ async function getOwned(family, id) {
 }
 
 function checked(input, family) {
-  const r = lib.validateItem(input, family._id)
+  const r = lib.validateItem(input, family._id, (family.locations || []).map(l => l.id))
   if (!r.ok) throw new AppError('INVALID_INPUT', r.message)
   return r.value
 }
@@ -70,7 +72,9 @@ async function update(family, event) {
   const value = checked(event.item, family)
   const patch = Object.assign({}, value, { updatedAt: Date.now() })
   await db.collection('items').doc(old._id).update({ data: patch })
+  // 换掉或删除的照片（物品照片、放置位置照片）清理云端旧文件
   if (old.photo && old.photo !== value.photo) await dropFile(old.photo)
+  if (old.placePhoto && old.placePhoto !== value.placePhoto) await dropFile(old.placePhoto)
   return toClient(Object.assign({}, old, patch))
 }
 
@@ -78,6 +82,7 @@ async function remove(family, event) {
   const old = await getOwned(family, event.id)
   await db.collection('items').doc(old._id).remove()
   await dropFile(old.photo)
+  await dropFile(old.placePhoto)
   return { removed: true }
 }
 

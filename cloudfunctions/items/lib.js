@@ -24,9 +24,10 @@ function clampQty(qty, delta) {
 const isNum = v => typeof v === 'number' && isFinite(v)
 const fail = message => ({ ok: false, message: message })
 
-// 校验并规范化物品输入。只放行白名单字段；familyId 用于校验照片 fileID 属于本家庭。
+// 校验并规范化物品输入。只放行白名单字段；familyId 用于校验照片 fileID 属于本家庭，
+// locationIds 是本家庭现有位置的 id 列表，locationId 必须在其中（或为空表示未设置）。
 // 成功：{ ok: true, value }；失败：{ ok: false, message }
-function validateItem(input, familyId) {
+function validateItem(input, familyId, locationIds) {
   if (!input || typeof input !== 'object') return fail('物品数据不正确')
   const str = (k, max, label) => {
     const v = input[k] == null ? '' : input[k]
@@ -36,7 +37,7 @@ function validateItem(input, familyId) {
     return { v: t }
   }
   const out = {}
-  const rules = [['name', 40, '名称'], ['location', 30, '存放位置'], ['unit', 10, '单位'], ['platform', 30, '购买平台'], ['note', 500, '备注']]
+  const rules = [['name', 40, '名称'], ['unit', 10, '单位'], ['platform', 30, '购买平台'], ['note', 500, '备注']]
   for (const r of rules) {
     const x = str(r[0], r[1], r[2])
     if (x.err) return fail(x.err)
@@ -64,13 +65,28 @@ function validateItem(input, familyId) {
   else if (Number.isInteger(input.shelfDays) && input.shelfDays > 0 && input.shelfDays <= 36500) out.shelfDays = input.shelfDays
   else return fail('保质天数不正确')
 
-  const photo = input.photo == null ? '' : input.photo
-  if (photo !== '') {
-    // 云存储 fileID 形如 cloud://env.bucket/<familyId>/xxx.jpg，路径必须落在本家庭目录下
-    if (typeof photo !== 'string' || photo.indexOf('cloud://') !== 0 || photo.length > 300 ||
-      photo.indexOf('/' + familyId + '/') === -1) return fail('照片不正确')
+  // 低库存阈值：可选；空表示不参与「剩余少」
+  if (input.lowStock == null || input.lowStock === '') out.lowStock = null
+  else if (isNum(input.lowStock) && input.lowStock >= 0 && input.lowStock <= 1e6) out.lowStock = input.lowStock
+  else return fail('低库存阈值不正确')
+
+  // 提前提醒天数：可选；空表示按默认规则（见 utils/store.js defaultAlertDays）
+  if (input.alertDays == null || input.alertDays === '') out.alertDays = null
+  else if (Number.isInteger(input.alertDays) && input.alertDays >= 0 && input.alertDays <= 3650) out.alertDays = input.alertDays
+  else return fail('提前提醒天数不正确')
+
+  const locationId = input.locationId == null ? '' : input.locationId
+  if (locationId !== '' && !(typeof locationId === 'string' && (locationIds || []).indexOf(locationId) !== -1)) return fail('存放位置不存在')
+  out.locationId = locationId
+
+  // 物品照片、放置位置照片：云存储 fileID 形如 cloud://env.bucket/<familyId>/xxx.jpg，路径必须落在本家庭目录下
+  for (const [k, label] of [['photo', '照片'], ['placePhoto', '放置位置照片']]) {
+    const v = input[k] == null ? '' : input[k]
+    if (v !== '' && !(typeof v === 'string' && v.indexOf('cloud://') === 0 && v.length <= 300 && v.indexOf('/' + familyId + '/') !== -1)) {
+      return fail(label + '不正确')
+    }
+    out[k] = v
   }
-  out.photo = photo
   return { ok: true, value: out }
 }
 

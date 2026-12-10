@@ -1,4 +1,4 @@
-// 家庭云函数：createFamily / joinFamily / getMyFamily / leaveFamily
+// 家庭云函数：createFamily / joinFamily / getMyFamily / leaveFamily / addLocation / renameLocation / removeLocation
 // 身份只信任 cloud.getWXContext().OPENID，不读 event 里的任何用户标识。
 const cloud = require('wx-server-sdk')
 const lib = require('./lib.js')
@@ -16,7 +16,38 @@ async function findMyFamily(openid) {
 }
 
 function view(f) {
-  return { id: f._id, name: f.name, inviteCode: f.inviteCode, memberCount: f.members.length, createdAt: f.createdAt }
+  return {
+    id: f._id, name: f.name, inviteCode: f.inviteCode, memberCount: f.members.length, createdAt: f.createdAt,
+    locations: (f.locations || []).map(l => ({ id: l.id, name: l.name }))
+  }
+}
+
+const presetLocations = () => lib.planLocations([])
+
+// 旧家庭（没有 locations 字段）首次读取时迁移，幂等：
+//  1. 用「预置位置 + 旧物品里出现过的不重复位置文本」写入 families.locations。
+//     条件更新 where locations 不存在，并发时只有一个写入成功，之后都以库里实际写入的列表为准。
+//  2. 把带旧 location 文本的物品改为指向 locationId，并删掉旧文本字段。已有 locationId 的物品跳过。
+//  3. 最后打上 locationsMigrated 标记。中途失败时标记不会写入，下次读取从断点继续，不会产生重复位置。
+// shortcut: 一次最多处理 1000 件物品，每 20 件并发更新一批；家庭库存规模下够用，云函数默认超时较短时会分多次读取才迁完。
+async function ensureMigrated(family) {
+  if (family.locationsMigrated === true) return family
+  const col = db.collection('families')
+  const items = (await db.collection('items').where({ familyId: family._id }).limit(1000).get()).data
+  if (!Array.isArray(family.locations)) {
+    const locations = lib.planLocations(items.map(i => i.location))
+    await col.where({ _id: family._id, locations: _.exists(false) }).update({ data: { locations: locations } })
+    family = (await col.doc(family._id).get()).data
+  }
+  const todo = items.filter(i => i.locationId === undefined && 'location' in i)
+  for (let i = 0; i < todo.length; i += 20) {
+    await Promise.all(todo.slice(i, i + 20).map(it => db.collection('items').doc(it._id).update({
+      data: { locationId: lib.matchLegacyLocation(it.location, family.locations), location: _.remove() }
+    })))
+  }
+  await col.doc(family._id).update({ data: { locationsMigrated: true } })
+  family.locationsMigrated = true
+  return family
 }
 
 // 邀请码防重复：先查再写。并发撞码概率极低；要彻底杜绝，在控制台给 families.inviteCode 建唯一索引（见 README）。
@@ -33,7 +64,7 @@ async function createFamily(openid, event) {
   if (await findMyFamily(openid)) throw new AppError('ALREADY_IN_FAMILY', '你已经在一个家庭里了')
   const name = lib.validateFamilyName(event.name)
   if (!name.ok) throw new AppError('INVALID_INPUT', name.message)
-  const doc = { name: name.value, inviteCode: await uniqueInviteCode(), members: [openid], createdAt: Date.now() }
+  const doc = { name: name.value, inviteCode: await uniqueInviteCode(), members: [openid], createdAt: Date.now(), locations: presetLocations(), locationsMigrated: true }
   const r = await db.collection('families').add({ data: doc })
   return view(Object.assign({ _id: r._id }, doc))
 }
@@ -48,12 +79,58 @@ async function joinFamily(openid, event) {
   if (family.members.length >= lib.MAX_MEMBERS) throw new AppError('FAMILY_FULL', '家庭成员已满')
   await db.collection('families').doc(family._id).update({ data: { members: _.addToSet(openid) } })
   if (!lib.isMember(family, openid)) family.members = family.members.concat(openid)
-  return view(family)
+  return view(await ensureMigrated(family))
 }
 
 async function getMyFamily(openid) {
   const f = await findMyFamily(openid)
-  return f ? view(f) : null
+  return f ? view(await ensureMigrated(f)) : null
+}
+
+// ---------- 存放位置：家庭成员都能增删改 ----------
+// shortcut: 位置列表整体读后写，两位成员同一瞬间改位置时后写覆盖先写；家庭场景可接受。
+async function myMigratedFamily(openid) {
+  const f = await findMyFamily(openid)
+  if (!f) throw new AppError('NOT_IN_FAMILY', '你还没有加入家庭')
+  return ensureMigrated(f)
+}
+
+async function saveLocations(family, locations) {
+  await db.collection('families').doc(family._id).update({ data: { locations: locations } })
+  return view(Object.assign({}, family, { locations: locations }))
+}
+
+async function addLocation(openid, event) {
+  const family = await myMigratedFamily(openid)
+  const name = lib.validateLocationName(event.name, family.locations)
+  if (!name.ok) throw new AppError('INVALID_INPUT', name.message)
+  if (family.locations.length >= lib.MAX_LOCATIONS) throw new AppError('INVALID_INPUT', '位置数量已达上限')
+  return saveLocations(family, family.locations.concat({ id: lib.newLocationId(), name: name.value }))
+}
+
+function findLocation(family, id) {
+  if (!lib.validateLocationId(id)) throw new AppError('INVALID_INPUT', '位置不正确')
+  const loc = family.locations.find(l => l.id === id)
+  if (!loc) throw new AppError('NOT_FOUND', '位置不存在')
+  return loc
+}
+
+async function renameLocation(openid, event) {
+  const family = await myMigratedFamily(openid)
+  const loc = findLocation(family, event.id)
+  const name = lib.validateLocationName(event.name, family.locations, loc.id)
+  if (!name.ok) throw new AppError('INVALID_INPUT', name.message)
+  return saveLocations(family, family.locations.map(l => l.id === loc.id ? { id: l.id, name: name.value } : l))
+}
+
+// 还有物品在用就拒绝。shortcut: 检查和删除之间有人给物品选了这个位置的话，该物品会指向不存在的位置，
+// 客户端按「未设置位置」显示；窗口极小，接受。
+async function removeLocation(openid, event) {
+  const family = await myMigratedFamily(openid)
+  const loc = findLocation(family, event.id)
+  const used = await db.collection('items').where({ familyId: family._id, locationId: loc.id }).limit(1).get()
+  if (used.data.length) throw new AppError('LOCATION_IN_USE', '还有物品放在「' + loc.name + '」，请先把物品挪到别的位置')
+  return saveLocations(family, family.locations.filter(l => l.id !== loc.id))
 }
 
 // 最后一个成员退出时删除家庭、物品与照片。
@@ -66,7 +143,7 @@ async function leaveFamily(openid) {
     return { deleted: false }
   }
   const items = await db.collection('items').where({ familyId: family._id }).limit(1000).get()
-  const files = items.data.map(i => i.photo).filter(Boolean)
+  const files = items.data.reduce((a, i) => a.concat(i.photo, i.placePhoto), []).filter(Boolean)
   for (let i = 0; i < files.length; i += 50) {
     await cloud.deleteFile({ fileList: files.slice(i, i + 50) }).catch(() => {})
   }
@@ -87,6 +164,9 @@ exports.main = async (event) => {
       case 'joinFamily': data = await joinFamily(openid, event); break
       case 'getMyFamily': data = await getMyFamily(openid); break
       case 'leaveFamily': data = await leaveFamily(openid); break
+      case 'addLocation': data = await addLocation(openid, event); break
+      case 'renameLocation': data = await renameLocation(openid, event); break
+      case 'removeLocation': data = await removeLocation(openid, event); break
       default: throw new AppError('INVALID_INPUT', '未知操作')
     }
     return { ok: true, data: data }
