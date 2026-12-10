@@ -1,4 +1,5 @@
 const store = require('../../utils/store.js')
+const api = require('../../utils/api.js')
 
 Page({
   data: { item: null },
@@ -8,15 +9,23 @@ Page({
   onShow() { this.load() },
 
   load() {
-    const it = store.get(this.id)
-    this.setData({ item: it ? store.decorate(it, store.today()) : null })
+    return api.get(this.id).then(it => {
+      this.setData({ item: store.decorate(it, store.today()) })
+    }).catch(e => {
+      this.setData({ item: null })
+      if (e.code !== 'NOT_FOUND') wx.showToast({ title: e.message, icon: 'none' })
+    })
   },
 
   plus() { this.adjust(1) },
   minus() { this.adjust(-1) },
   adjust(d) {
-    store.adjustQty(this.id, d)
-    this.load()
+    if (this.busy) return
+    this.busy = true
+    api.adjustQuantity(this.id, d)
+      .then(it => this.setData({ item: store.decorate(it, store.today()) }))
+      .catch(e => wx.showToast({ title: e.message, icon: 'none' }))
+      .then(() => { this.busy = false })
   },
 
   preview() {
@@ -33,8 +42,9 @@ Page({
       confirmColor: '#fa5151',
       success: r => {
         if (!r.confirm) return
-        store.remove(this.id)
-        wx.navigateBack()
+        api.remove(this.id)
+          .then(() => wx.navigateBack())
+          .catch(e => wx.showToast({ title: e.message, icon: 'none' }))
       }
     })
   }

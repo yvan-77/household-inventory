@@ -1,23 +1,53 @@
-<view class="bar">
-  <input class="search" placeholder="按名称搜索" value="{{keyword}}" bindinput="onSearch" confirm-type="search" />
+<view wx:if="{{error}}" class="empty">
+  <view>{{error}}</view>
+  <button class="btn retry" bindtap="init">重试</button>
 </view>
 
-<scroll-view scroll-x class="chips" wx:if="{{locations.length}}">
-  <view class="chip {{location === '' ? 'active' : ''}}" data-loc="" bindtap="onPickLocation">全部</view>
-  <view wx:for="{{locations}}" wx:key="*this" class="chip {{location === item ? 'active' : ''}}" data-loc="{{item}}" bindtap="onPickLocation">{{item}}</view>
-</scroll-view>
-
-<view wx:if="{{total === 0}}" class="empty">还没有物品，点右下角「＋」添加</view>
-<view wx:elif="{{list.length === 0}}" class="empty">没有符合条件的物品</view>
-
-<view class="card row" wx:for="{{list}}" wx:key="id" data-id="{{item.id}}" bindtap="openDetail">
-  <image wx:if="{{item.photo}}" class="thumb" src="{{item.photo}}" mode="aspectFill" />
-  <view wx:else class="thumb ph">无图</view>
-  <view class="info">
-    <view class="name">{{item.name}}</view>
-    <view class="muted">{{item.location || '未填位置'}} · 剩 {{item.qty}}{{item.unit}}</view>
-    <view class="{{item.status}}">{{item.statusText}}<text wx:if="{{item.expiry}}" class="muted">（{{item.expiry}}）</text></view>
+<block wx:elif="{{ready && !family}}">
+  <view class="card">
+    <view class="title">创建家庭</view>
+    <view class="muted">创建后会得到一个邀请码，家人用它加入，共享同一份库存。</view>
+    <input class="field" value="{{familyName}}" bindinput="onFamilyName" placeholder="家庭名称（可不填）" maxlength="20" />
+    <button class="btn" bindtap="createFamily">创建家庭</button>
   </view>
-</view>
+  <view class="card">
+    <view class="title">加入已有家庭</view>
+    <input class="field" value="{{joinCode}}" bindinput="onJoinCode" placeholder="输入 6 位邀请码" maxlength="6" />
+    <button class="btn" bindtap="joinFamily">加入家庭</button>
+  </view>
+</block>
 
-<view class="fab" bindtap="add">＋</view>
+<block wx:elif="{{family}}">
+  <view class="head">
+    <view class="fname">{{family.name}}<text class="muted"> · {{family.memberCount}} 位成员</text></view>
+    <view class="menu" bindtap="openMenu">邀请码 / 更多</view>
+  </view>
+
+  <view wx:if="{{legacyCount > 0}}" class="card banner" bindtap="importLegacy">
+    检测到本机有 {{legacyCount}} 件 v1 数据，点此导入到云端
+  </view>
+
+  <view class="bar">
+    <input class="search" placeholder="按名称搜索" value="{{keyword}}" bindinput="onSearch" confirm-type="search" />
+  </view>
+
+  <scroll-view scroll-x class="chips" wx:if="{{locations.length}}">
+    <view class="chip {{location === '' ? 'active' : ''}}" data-loc="" bindtap="onPickLocation">全部</view>
+    <view wx:for="{{locations}}" wx:key="*this" class="chip {{location === item ? 'active' : ''}}" data-loc="{{item}}" bindtap="onPickLocation">{{item}}</view>
+  </scroll-view>
+
+  <view wx:if="{{total === 0}}" class="empty">还没有物品，点右下角「＋」添加</view>
+  <view wx:elif="{{list.length === 0}}" class="empty">没有符合条件的物品</view>
+
+  <view class="card row" wx:for="{{list}}" wx:key="id" data-id="{{item.id}}" bindtap="openDetail">
+    <image wx:if="{{item.photo}}" class="thumb" src="{{item.photo}}" mode="aspectFill" />
+    <view wx:else class="thumb ph">无图</view>
+    <view class="info">
+      <view class="name">{{item.name}}</view>
+      <view class="muted">{{item.location || '未填位置'}} · 剩 {{item.qty}}{{item.unit}}</view>
+      <view class="{{item.status}}">{{item.statusText}}<text wx:if="{{item.expiry}}" class="muted">（{{item.expiry}}）</text></view>
+    </view>
+  </view>
+
+  <view class="fab" bindtap="add">＋</view>
+</block>

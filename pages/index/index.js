@@ -1,12 +1,36 @@
 const store = require('../../utils/store.js')
+const api = require('../../utils/api.js')
+const migrate = require('../../utils/migrate.js')
 
 Page({
-  data: { list: [], total: 0, keyword: '', location: '', locations: [] },
+  data: {
+    ready: false, error: '', family: null,
+    list: [], total: 0, keyword: '', location: '', locations: [],
+    legacyCount: 0, familyName: '', joinCode: ''
+  },
 
-  onShow() { this.refresh() },
+  onShow() { this.init() },
+
+  // 先确认有没有家庭，有则拉物品
+  init() {
+    wx.showLoading({ title: '加载中', mask: true })
+    return api.getMyFamily().then(family => {
+      getApp().globalData.family = family
+      this.setData({ ready: true, error: '', family: family, legacyCount: migrate.pendingCount() })
+      return family ? this.load() : null
+    }).catch(e => this.setData({ ready: true, error: e.message }))
+      .then(() => wx.hideLoading(), () => wx.hideLoading())
+  },
+
+  load() {
+    return api.list().then(items => {
+      this.all = items
+      this.refresh()
+    })
+  },
 
   refresh() {
-    const all = store.list()
+    const all = this.all || []
     let location = this.data.location
     const locations = store.locationsOf(all)
     if (location && locations.indexOf(location) === -1) location = '' // 该位置已无物品
@@ -24,5 +48,86 @@ Page({
 
   openDetail(e) { wx.navigateTo({ url: '/pages/detail/detail?id=' + e.currentTarget.dataset.id }) },
 
-  add() { wx.navigateTo({ url: '/pages/edit/edit' }) }
+  add() { wx.navigateTo({ url: '/pages/edit/edit' }) },
+
+  // ---------- 创建 / 加入家庭 ----------
+
+  onFamilyName(e) { this.setData({ familyName: e.detail.value }) },
+  onJoinCode(e) { this.setData({ joinCode: e.detail.value }) },
+
+  createFamily() {
+    this.run(api.createFamily(this.data.familyName.trim()), '创建失败')
+  },
+
+  joinFamily() {
+    const code = this.data.joinCode.trim()
+    if (!code) return wx.showToast({ title: '请输入邀请码', icon: 'none' })
+    this.run(api.joinFamily(code), '加入失败')
+  },
+
+  run(promise, failTitle) {
+    wx.showLoading({ title: '请稍候', mask: true })
+    promise.then(() => { wx.hideLoading(); return this.init() })
+      .catch(e => { wx.hideLoading(); wx.showToast({ title: e.message || failTitle, icon: 'none' }) })
+  },
+
+  // ---------- 菜单：邀请码 / 导出备份 / 离开家庭 ----------
+
+  openMenu() {
+    wx.showActionSheet({
+      itemList: ['查看邀请码', '导出备份', '离开家庭'],
+      success: r => [this.showInvite, this.exportBackup, this.leave][r.tapIndex].call(this)
+    })
+  },
+
+  showInvite() {
+    const code = this.data.family.inviteCode
+    wx.showModal({
+      title: '家庭邀请码',
+      content: code + '\n\n把邀请码发给家人，对方在小程序里选择「输入邀请码加入」即可。',
+      confirmText: '复制',
+      success: r => { if (r.confirm) wx.setClipboardData({ data: code }) }
+    })
+  },
+
+  // 导出方式选「复制到剪贴板」：开发者工具里不支持 shareFileMessage，且它只能发给微信聊天；
+  // 剪贴板在模拟器和真机都可用，用户可粘贴到备忘录/文件传输助手。
+  exportBackup() {
+    const backup = store.buildBackup(this.data.family, this.all || [], Date.now())
+    wx.setClipboardData({ data: JSON.stringify(backup, null, 2) })
+  },
+
+  leave() {
+    wx.showModal({
+      title: '离开家庭',
+      content: '离开后将看不到这个家庭的物品。如果你是最后一位成员，家庭和所有物品会被永久删除。',
+      confirmColor: '#fa5151',
+      success: r => {
+        if (r.confirm) this.run(api.leaveFamily().then(() => { this.all = [] }), '操作失败')
+      }
+    })
+  },
+
+  // ---------- v1 本地数据导入 ----------
+
+  importLegacy() {
+    wx.showModal({
+      title: '导入本机数据',
+      content: '把 v1 保存在本机的 ' + this.data.legacyCount + ' 件物品上传到当前家庭。成功后本机保留一份备份。',
+      success: r => {
+        if (!r.confirm) return
+        wx.showLoading({ title: '导入中', mask: true })
+        migrate.importAll(api, this.data.family.id, (done, total) => wx.showLoading({ title: '导入 ' + done + '/' + total, mask: true }))
+          .then(res => {
+            wx.hideLoading()
+            let msg = '已导入 ' + res.imported + ' 件'
+            if (res.photoFailed) msg += '，' + res.photoFailed + ' 张照片未能上传'
+            if (res.failed) msg += '；' + res.failed + ' 件失败，可再次点击导入重试'
+            wx.showModal({ title: '导入完成', content: msg, showCancel: false })
+            return this.init()
+          })
+          .catch(e => { wx.hideLoading(); wx.showToast({ title: e.message || '导入失败', icon: 'none' }) })
+      }
+    })
+  }
 })

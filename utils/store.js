@@ -1,7 +1,6 @@
-// 数据层。页面只通过本文件读写数据，以后换云开发只需改下面「存储层」部分。
-// 纯逻辑部分（日期换算、排序、状态、筛选）不依赖 wx，可用 node 跑 tests/store.test.js。
+// 纯逻辑：日期换算、排序、状态、筛选、备份格式。不依赖 wx，可用 node 跑 tests/store.test.js。
+// 数据读写（云函数调用、照片上传）在 utils/api.js。
 
-const KEY = 'items'
 const DAY = 86400000
 const SOON_DAYS = 7
 
@@ -102,76 +101,18 @@ function clampQty(qty, delta) {
   return v < 0 ? 0 : v
 }
 
-// ---------- 存储层（目前 wx 本地存储，换云开发改这里） ----------
-
-function readAll() {
-  try { return wx.getStorageSync(KEY) || [] } catch (e) { return [] }
-}
-
-function writeAll(items) { wx.setStorageSync(KEY, items) }
-
-function list() { return readAll() }
-
-function get(id) { return readAll().find(it => it.id === id) || null }
-
-// 新增或更新；返回保存后的对象
-function save(item) {
-  const items = readAll()
-  const now = Date.now()
-  const idx = item.id ? items.findIndex(it => it.id === item.id) : -1
-  if (idx >= 0) {
-    items[idx] = Object.assign({}, items[idx], item, { updatedAt: now })
-    writeAll(items)
-    return items[idx]
+// 导出备份：当前家庭的物品 + 家庭名。照片只含云存储 fileID，不含图片本身。
+function buildBackup(family, items, now) {
+  return {
+    app: 'household-inventory',
+    version: 2,
+    exportedAt: new Date(now).toISOString(),
+    family: { name: family ? family.name : '' },
+    items: items
   }
-  const created = Object.assign({}, item, { id: 'i' + now + Math.floor(Math.random() * 1000), createdAt: now, updatedAt: now })
-  items.push(created)
-  writeAll(items)
-  return created
-}
-
-function remove(id) {
-  const items = readAll()
-  const it = items.find(x => x.id === id)
-  writeAll(items.filter(x => x.id !== id))
-  if (it && it.photo) removePhoto(it.photo)
-}
-
-function adjustQty(id, delta) {
-  const it = get(id)
-  if (!it) return null
-  return save({ id: id, qty: clampQty(it.qty, delta) })
-}
-
-// 选图并保存到本地持久目录；用户取消时 resolve(null)
-function pickPhoto() {
-  return new Promise((resolve, reject) => {
-    wx.chooseMedia({
-      count: 1,
-      mediaType: ['image'],
-      sizeType: ['compressed'],
-      sourceType: ['album', 'camera'],
-      success(res) {
-        wx.saveFile({
-          tempFilePath: res.tempFiles[0].tempFilePath,
-          success: r => resolve(r.savedFilePath),
-          fail: reject
-        })
-      },
-      fail(err) {
-        if (/cancel/.test((err && err.errMsg) || '')) resolve(null)
-        else reject(err)
-      }
-    })
-  })
-}
-
-function removePhoto(path) {
-  if (path) wx.removeSavedFile({ filePath: path, fail() {} })
 }
 
 module.exports = {
   SOON_DAYS, today, parseDate, calcExpiry, daysLeft, getStatus, statusText,
-  sortByExpiry, filterItems, locationsOf, decorate, clampQty,
-  list, get, save, remove, adjustQty, pickPhoto, removePhoto
+  sortByExpiry, filterItems, locationsOf, decorate, clampQty, buildBackup
 }
