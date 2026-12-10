@@ -48,7 +48,7 @@ Page({
     wx.showModal({
       title: '删除物品',
       content: '删除后无法恢复，确定吗？',
-      confirmColor: '#fa5151',
+      confirmColor: '#FF3B30',
       success: r => {
         if (!r.confirm) return
         api.remove(this.id)

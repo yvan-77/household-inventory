@@ -1,31 +1,37 @@
-<view wx:if="{{state === 'loading'}}" class="center muted">加载中…</view>
+<view wx:if="{{state === 'loading'}}" class="center">
+  <view class="spinner"></view>
+  <view class="muted loading-text">加载中</view>
+</view>
 
 <view wx:elif="{{state === 'error'}}" class="center">
-  <view>{{error}}</view>
-  <button class="btn gap" bindtap="check">重试</button>
+  <view class="empty-title">加载失败</view>
+  <view class="muted">{{error}}</view>
+  <button class="btn gap" hover-class="btn-hover" bindtap="check"><view wx:if="{{busy}}" class="spinner spinner-light"></view>重试</button>
 </view>
 
 <view wx:elif="{{state === 'guest'}}" class="wrap">
-  <view class="app">家庭库存</view>
+  <view class="large-title app">家庭库存</view>
   <view class="intro">记录家里物品的位置、数量和保质期，和家人共享，临期提前知道。</view>
 
-  <view class="card">
-    <view class="muted">头像和昵称是可选的，可以直接跳过</view>
-    <view class="profile">
-      <button class="avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
-        <image wx:if="{{avatar}}" class="avatar" src="{{avatar}}" mode="aspectFill" />
-        <text wx:else class="muted">选头像</text>
-      </button>
-      <input class="nick" type="nickname" value="{{nickname}}" placeholder="昵称（可选）" maxlength="20"
-        bindinput="onNickname" bindblur="onNickname" bindchange="onNickname" />
+  <view class="group-title">头像和昵称（可选，可直接跳过）</view>
+  <view class="group">
+    <view class="group-in">
+      <view class="cell">
+        <button class="avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+          <image wx:if="{{avatar}}" class="avatar" src="{{avatar}}" mode="aspectFill" />
+          <text wx:else class="muted">选头像</text>
+        </button>
+        <input class="nick" type="nickname" value="{{nickname}}" placeholder="昵称（可选）" maxlength="20"
+          bindinput="onNickname" bindblur="onNickname" bindchange="onNickname" />
+      </view>
     </view>
   </view>
 
-  <button class="btn gap" bindtap="login">微信登录</button>
+  <button class="btn gap" hover-class="btn-hover" bindtap="login"><view wx:if="{{busy}}" class="spinner spinner-light"></view>微信登录</button>
 </view>
 
 <view wx:else class="wrap">
-  <view class="app">家庭库存</view>
+  <view class="large-title app">家庭库存</view>
   <view class="card">
     <view wx:if="{{state === 'pending'}}" class="title">等待管理员审核</view>
     <view wx:else class="title danger">没有使用权限</view>
@@ -33,7 +39,7 @@
     <view class="muted" wx:else>账号已被禁用，请联系管理员。</view>
     <view class="label">我的标识</view>
     <view class="openid">{{openid}}</view>
-    <button class="btn-light gap" bindtap="copyId">复制</button>
+    <button class="btn btn-light gap-in" hover-class="btn-hover" bindtap="copyId">复制</button>
   </view>
-  <button class="btn gap" bindtap="check">刷新</button>
+  <button class="btn gap" hover-class="btn-hover" bindtap="check"><view wx:if="{{busy}}" class="spinner spinner-light"></view>刷新</button>
 </view>

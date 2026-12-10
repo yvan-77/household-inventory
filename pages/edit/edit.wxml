@@ -1,100 +1,157 @@
-<view class="card">
-  <view class="label">物品照片</view>
-  <view class="photo-row">
-    <image wx:if="{{form.photo}}" class="photo" src="{{form.photo}}" mode="aspectFill" data-f="photo" bindtap="choosePhoto" />
-    <view wx:else class="photo add" data-f="photo" bindtap="choosePhoto">＋ 拍照/选图</view>
-    <view wx:if="{{form.photo}}" class="link" data-f="photo" bindtap="clearPhoto">移除照片</view>
-  </view>
-  <view class="label">放置位置照片（拍一下这个东西放在哪里，可不填）</view>
-  <view class="photo-row">
-    <image wx:if="{{form.placePhoto}}" class="photo" src="{{form.placePhoto}}" mode="aspectFill" data-f="placePhoto" bindtap="choosePhoto" />
-    <view wx:else class="photo add" data-f="placePhoto" bindtap="choosePhoto">＋ 位置照片</view>
-    <view wx:if="{{form.placePhoto}}" class="link" data-f="placePhoto" bindtap="clearPhoto">移除照片</view>
-  </view>
-</view>
-
-<view class="card">
-  <view class="label">名称 *</view>
-  <input class="field" value="{{form.name}}" data-f="name" bindinput="onInput" placeholder="如：牛奶" />
-  <view class="label">分类{{catAuto ? '（已根据名称自动选择，可修改）' : ''}}</view>
-  <view class="alerts">
-    <view wx:for="{{catChips}}" wx:key="id" class="opt {{form.categoryId === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="onPickCategory">{{item.text}}</view>
-    <view class="opt" bindtap="showNewCat">＋ 新建分类</view>
-  </view>
-  <view wx:if="{{creatingCat}}" class="newloc">
-    <input class="field grow" value="{{newCatName}}" bindinput="onNewCatName" placeholder="新分类名称，最长 10 个字" maxlength="10" focus />
-    <view class="mini" bindtap="addCategory">添加</view>
-    <view class="mini gray" bindtap="cancelNewCat">取消</view>
-  </view>
-  <view class="label">存放位置</view>
-  <picker range="{{locNames}}" value="{{locIndex}}" bindchange="onPickLocation">
-    <view class="field">{{locNames[locIndex]}}</view>
-  </picker>
-  <view wx:if="{{creatingLoc}}" class="newloc">
-    <input class="field grow" value="{{newLocName}}" bindinput="onNewLocName" placeholder="新位置名称，最长 10 个字" maxlength="10" focus />
-    <view class="mini" bindtap="addLocation">添加</view>
-    <view class="mini gray" bindtap="cancelNewLoc">取消</view>
-  </view>
-  <view class="two">
-    <view class="half">
-      <view class="label">剩余数量 *</view>
-      <input class="field" type="digit" value="{{form.qty}}" data-f="qty" bindinput="onInput" />
+<view class="group-title">基本信息</view>
+<view class="group">
+  <view class="group-in">
+    <view class="cell">
+      <view class="cell-label">名称 *</view>
+      <input class="cell-input" value="{{form.name}}" data-f="name" bindinput="onInput" placeholder="如：牛奶" />
     </view>
-    <view class="half">
-      <view class="label">单位</view>
-      <input class="field" value="{{form.unit}}" data-f="unit" bindinput="onInput" placeholder="个/瓶/包" />
+    <view class="cell">
+      <view class="cell-label">剩余数量 *</view>
+      <input class="cell-input" type="digit" value="{{form.qty}}" data-f="qty" bindinput="onInput" />
+    </view>
+    <view class="cell">
+      <view class="cell-label">单位</view>
+      <input class="cell-input" value="{{form.unit}}" data-f="unit" bindinput="onInput" placeholder="个/瓶/包" />
+    </view>
+    <view class="cell">
+      <view class="cell-label">低库存阈值</view>
+      <input class="cell-input" type="digit" value="{{form.lowStock}}" data-f="lowStock" bindinput="onInput" placeholder="剩余 ≤ 它算「剩余少」，可不填" />
     </view>
   </view>
 </view>
 
-<view class="card">
-  <view class="label">购买日期</view>
-  <picker mode="date" value="{{form.buyDate}}" data-f="buyDate" bindchange="onInput">
-    <view class="field">{{form.buyDate || '请选择'}}</view>
-  </picker>
-
-  <view class="label">保质期（二选一，最终都换算成到期日）</view>
-  <radio-group bindchange="onModeChange">
-    <label class="radio"><radio value="date" checked="{{form.expiryMode === 'date'}}" />直接填到期日</label>
-    <label class="radio"><radio value="produce" checked="{{form.expiryMode === 'produce'}}" />生产日期 + 保质天数</label>
-  </radio-group>
-
-  <picker wx:if="{{form.expiryMode === 'date'}}" mode="date" value="{{form.expiryDate}}" data-f="expiryDate" bindchange="onInput">
-    <view class="field">{{form.expiryDate || '选择到期日'}}</view>
-  </picker>
-  <block wx:else>
-    <picker mode="date" value="{{form.produceDate}}" data-f="produceDate" bindchange="onInput">
-      <view class="field">{{form.produceDate || '选择生产日期'}}</view>
+<view class="group-title">位置和分类</view>
+<view class="group">
+  <view class="group-in">
+    <view class="cell cell-col">
+      <view class="cell-label wide">分类{{catAuto ? '（已根据名称自动选择，可修改）' : ''}}</view>
+      <view class="opts">
+        <view wx:for="{{catChips}}" wx:key="id" class="opt {{form.categoryId === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="onPickCategory">{{item.text}}</view>
+        <view class="opt" bindtap="showNewCat">＋ 新建分类</view>
+      </view>
+      <view wx:if="{{creatingCat}}" class="newloc">
+        <input class="field grow" value="{{newCatName}}" bindinput="onNewCatName" placeholder="新分类名称，最长 10 个字" maxlength="10" focus />
+        <view class="mini" hover-class="mini-hover" bindtap="addCategory">添加</view>
+        <view class="mini gray" hover-class="mini-hover" bindtap="cancelNewCat">取消</view>
+      </view>
+    </view>
+    <picker range="{{locNames}}" value="{{locIndex}}" bindchange="onPickLocation">
+      <view class="cell" hover-class="cell-hover" hover-stay-time="50">
+        <view class="cell-label">存放位置</view>
+        <view class="cell-value">{{locNames[locIndex]}}</view>
+        <view class="chevron">›</view>
+      </view>
     </picker>
-    <input class="field" type="number" value="{{form.shelfDays}}" data-f="shelfDays" bindinput="onInput" placeholder="保质天数，如 180" />
-  </block>
-  <view class="muted" wx:if="{{expiryPreview}}">到期日：{{expiryPreview}}</view>
-</view>
-
-<view class="card">
-  <view class="label">提前提醒天数（离到期还剩几天开始标橙）</view>
-  <view class="alerts">
-    <view class="opt {{form.alertChoice === 'default' ? 'on' : ''}}" data-v="default" bindtap="onAlertChoice">默认{{defaultAlert !== '' ? '（' + defaultAlert + '天）' : ''}}</view>
-    <view class="opt {{form.alertChoice === '3' ? 'on' : ''}}" data-v="3" bindtap="onAlertChoice">3天</view>
-    <view class="opt {{form.alertChoice === '7' ? 'on' : ''}}" data-v="7" bindtap="onAlertChoice">7天</view>
-    <view class="opt {{form.alertChoice === '30' ? 'on' : ''}}" data-v="30" bindtap="onAlertChoice">30天</view>
-    <view class="opt {{form.alertChoice === '90' ? 'on' : ''}}" data-v="90" bindtap="onAlertChoice">90天</view>
-    <view class="opt {{form.alertChoice === 'custom' ? 'on' : ''}}" data-v="custom" bindtap="onAlertChoice">自定义</view>
+    <view wx:if="{{creatingLoc}}" class="cell">
+      <input class="field grow" value="{{newLocName}}" bindinput="onNewLocName" placeholder="新位置名称，最长 10 个字" maxlength="10" focus />
+      <view class="mini" hover-class="mini-hover" bindtap="addLocation">添加</view>
+      <view class="mini gray" hover-class="mini-hover" bindtap="cancelNewLoc">取消</view>
+    </view>
   </view>
-  <input wx:if="{{form.alertChoice === 'custom'}}" class="field" type="number" value="{{form.alertCustom}}" data-f="alertCustom" bindinput="onInput" placeholder="提前多少天，0-3650" />
-  <view class="muted">默认：保质期总长 ≤30 天提前 3 天，≤180 天提前 14 天，更长提前 30 天</view>
-
-  <view class="label">低库存阈值（剩余数量 ≤ 它时算「剩余少」，可不填）</view>
-  <input class="field" type="digit" value="{{form.lowStock}}" data-f="lowStock" bindinput="onInput" placeholder="如：1" />
 </view>
 
-<view class="card">
-  <view class="label">购买价格（元）</view>
-  <input class="field" type="digit" value="{{form.price}}" data-f="price" bindinput="onInput" placeholder="下次购买时可对比" />
-  <view class="label">购买平台</view>
-  <input class="field" value="{{form.platform}}" data-f="platform" bindinput="onInput" placeholder="如：盒马、京东、山姆" />
-  <view class="label">备注</view>
-  <textarea class="field area" value="{{form.note}}" data-f="note" bindinput="onInput" auto-height />
+<view class="group-title">日期和保质期</view>
+<view class="group">
+  <view class="group-in">
+    <picker mode="date" value="{{form.buyDate}}" data-f="buyDate" bindchange="onInput">
+      <view class="cell" hover-class="cell-hover" hover-stay-time="50">
+        <view class="cell-label">购买日期</view>
+        <view class="cell-value">{{form.buyDate || '请选择'}}</view>
+        <view class="chevron">›</view>
+      </view>
+    </picker>
+    <view class="cell cell-col">
+      <view class="cell-label wide">保质期（二选一，最终都换算成到期日）</view>
+      <!-- radio 的颜色是组件属性，不能用 CSS 变量，这里写主色 #007AFF -->
+      <radio-group bindchange="onModeChange">
+        <label class="radio-row"><text>直接填到期日</text><radio value="date" color="#007AFF" checked="{{form.expiryMode === 'date'}}" /></label>
+        <label class="radio-row"><text>生产日期 + 保质天数</text><radio value="produce" color="#007AFF" checked="{{form.expiryMode === 'produce'}}" /></label>
+      </radio-group>
+    </view>
+    <picker wx:if="{{form.expiryMode === 'date'}}" mode="date" value="{{form.expiryDate}}" data-f="expiryDate" bindchange="onInput">
+      <view class="cell" hover-class="cell-hover" hover-stay-time="50">
+        <view class="cell-label">到期日</view>
+        <view class="cell-value">{{form.expiryDate || '选择到期日'}}</view>
+        <view class="chevron">›</view>
+      </view>
+    </picker>
+    <block wx:else>
+      <picker mode="date" value="{{form.produceDate}}" data-f="produceDate" bindchange="onInput">
+        <view class="cell" hover-class="cell-hover" hover-stay-time="50">
+          <view class="cell-label">生产日期</view>
+          <view class="cell-value">{{form.produceDate || '选择生产日期'}}</view>
+          <view class="chevron">›</view>
+        </view>
+      </picker>
+      <view class="cell">
+        <view class="cell-label">保质天数</view>
+        <input class="cell-input" type="number" value="{{form.shelfDays}}" data-f="shelfDays" bindinput="onInput" placeholder="如 180" />
+      </view>
+    </block>
+    <view class="cell" wx:if="{{expiryPreview}}">
+      <view class="cell-label">到期日</view>
+      <view class="cell-value">{{expiryPreview}}</view>
+    </view>
+    <view class="cell cell-col">
+      <view class="cell-label wide">提前提醒天数（离到期还剩几天开始标橙）</view>
+      <view class="opts">
+        <view class="opt {{form.alertChoice === 'default' ? 'on' : ''}}" data-v="default" bindtap="onAlertChoice">默认{{defaultAlert !== '' ? '（' + defaultAlert + '天）' : ''}}</view>
+        <view class="opt {{form.alertChoice === '3' ? 'on' : ''}}" data-v="3" bindtap="onAlertChoice">3天</view>
+        <view class="opt {{form.alertChoice === '7' ? 'on' : ''}}" data-v="7" bindtap="onAlertChoice">7天</view>
+        <view class="opt {{form.alertChoice === '30' ? 'on' : ''}}" data-v="30" bindtap="onAlertChoice">30天</view>
+        <view class="opt {{form.alertChoice === '90' ? 'on' : ''}}" data-v="90" bindtap="onAlertChoice">90天</view>
+        <view class="opt {{form.alertChoice === 'custom' ? 'on' : ''}}" data-v="custom" bindtap="onAlertChoice">自定义</view>
+      </view>
+      <input wx:if="{{form.alertChoice === 'custom'}}" class="field" type="number" value="{{form.alertCustom}}" data-f="alertCustom" bindinput="onInput" placeholder="提前多少天，0-3650" />
+      <view class="muted hint">默认：保质期总长 ≤30 天提前 3 天，≤180 天提前 14 天，更长提前 30 天</view>
+    </view>
+  </view>
 </view>
 
-<button class="btn save" bindtap="save">保存</button>
+<view class="group-title">价格和平台</view>
+<view class="group">
+  <view class="group-in">
+    <view class="cell">
+      <view class="cell-label">购买价格（元）</view>
+      <input class="cell-input" type="digit" value="{{form.price}}" data-f="price" bindinput="onInput" placeholder="下次购买时可对比" />
+    </view>
+    <view class="cell">
+      <view class="cell-label">购买平台</view>
+      <input class="cell-input" value="{{form.platform}}" data-f="platform" bindinput="onInput" placeholder="如：盒马、京东、山姆" />
+    </view>
+  </view>
+</view>
+
+<view class="group-title">照片</view>
+<view class="group">
+  <view class="group-in">
+    <view class="cell cell-col">
+      <view class="cell-label wide">物品照片</view>
+      <view class="photo-row">
+        <image wx:if="{{form.photo}}" class="photo" src="{{form.photo}}" mode="aspectFill" data-f="photo" bindtap="choosePhoto" />
+        <view wx:else class="photo add" hover-class="photo-hover" data-f="photo" bindtap="choosePhoto">＋ 拍照/选图</view>
+        <view wx:if="{{form.photo}}" class="link" data-f="photo" bindtap="clearPhoto">移除照片</view>
+      </view>
+    </view>
+    <view class="cell cell-col">
+      <view class="cell-label wide">放置位置照片（拍一下这个东西放在哪里，可不填）</view>
+      <view class="photo-row">
+        <image wx:if="{{form.placePhoto}}" class="photo" src="{{form.placePhoto}}" mode="aspectFill" data-f="placePhoto" bindtap="choosePhoto" />
+        <view wx:else class="photo add" hover-class="photo-hover" data-f="placePhoto" bindtap="choosePhoto">＋ 位置照片</view>
+        <view wx:if="{{form.placePhoto}}" class="link" data-f="placePhoto" bindtap="clearPhoto">移除照片</view>
+      </view>
+    </view>
+  </view>
+</view>
+
+<view class="group-title">备注</view>
+<view class="group">
+  <view class="group-in">
+    <view class="cell">
+      <textarea class="area" value="{{form.note}}" data-f="note" bindinput="onInput" auto-height placeholder="可不填" />
+    </view>
+  </view>
+</view>
+
+<button class="btn save" hover-class="btn-hover" bindtap="save">保存</button>
+<view class="safe-bottom-sm"></view>

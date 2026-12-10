@@ -1,6 +1,8 @@
-<view wx:if="{{!item}}" class="empty">物品不存在或已删除</view>
+<view wx:if="{{!item}}" class="empty">
+  <view class="empty-title">物品不存在或已删除</view>
+</view>
 <block wx:else>
-  <view class="photos" wx:if="{{item.photo || item.placePhoto}}">
+  <view class="photos fade-in" wx:if="{{item.photo || item.placePhoto}}">
     <view class="ph-box" wx:if="{{item.photo}}">
       <image class="cover" src="{{item.photo}}" mode="aspectFill" data-src="{{item.photo}}" bindtap="preview" />
       <view class="ph-tag">物品</view>
@@ -12,30 +14,37 @@
   </view>
 
   <view class="card">
-    <view class="title">{{item.name}}</view>
-    <view class="{{item.status}}">{{item.statusText}}<text wx:if="{{item.expiry}}" class="muted">（{{item.expiry}}）</text></view>
+    <view class="large-title name-title">{{item.name}}</view>
+    <view class="status-row">
+      <text class="pill pill-{{item.status}}">{{item.statusText}}</text>
+      <text wx:if="{{item.isLow}}" class="pill pill-soon">库存少</text>
+      <text wx:if="{{item.expiry}}" class="muted">{{item.expiry}}</text>
+    </view>
   </view>
 
   <view class="card qty">
-    <view class="btn-round" bindtap="minus">－</view>
+    <view class="btn-round" hover-class="btn-round-hover" bindtap="minus">－</view>
     <view class="qty-num">{{item.qty}}<text class="muted"> {{item.unit}}</text></view>
-    <view class="btn-round" bindtap="plus">＋</view>
+    <view class="btn-round" hover-class="btn-round-hover" bindtap="plus">＋</view>
   </view>
 
-  <view class="card">
-    <view class="kv"><text class="k">分类</text><text>{{item.category || '未分类'}}</text></view>
-    <view class="kv"><text class="k">存放位置</text><text>{{item.location || '未设置'}}</text></view>
-    <view class="kv"><text class="k">低库存提醒</text><text>{{item.lowStock == null ? '未设置' : '剩余 ≤ ' + item.lowStock + item.unit + (item.isLow ? '（库存少）' : '')}}</text></view>
-    <view class="kv" wx:if="{{item.expiry}}"><text class="k">到期提醒</text><text>提前 {{item.effectiveAlertDays}} 天{{item.alertDays == null ? '（默认）' : ''}}</text></view>
-    <view class="kv"><text class="k">购买日期</text><text>{{item.buyDate || '-'}}</text></view>
-    <view class="kv"><text class="k">购买价格</text><text>{{item.price === '' || item.price == null ? '-' : '¥' + item.price}}</text></view>
-    <view class="kv"><text class="k">购买平台</text><text>{{item.platform || '-'}}</text></view>
-    <view class="kv" wx:if="{{item.expiryMode === 'produce' && item.produceDate}}"><text class="k">生产日期</text><text>{{item.produceDate}}（保质 {{item.shelfDays}} 天）</text></view>
-    <view class="kv"><text class="k">备注</text><text>{{item.note || '-'}}</text></view>
+  <view class="group">
+    <view class="group-in">
+      <view class="cell"><text class="cell-label">分类</text><text class="cell-value">{{item.category || '未分类'}}</text></view>
+      <view class="cell"><text class="cell-label">存放位置</text><text class="cell-value">{{item.location || '未设置'}}</text></view>
+      <view class="cell"><text class="cell-label">低库存提醒</text><text class="cell-value">{{item.lowStock == null ? '未设置' : '剩余 ≤ ' + item.lowStock + item.unit + (item.isLow ? '（库存少）' : '')}}</text></view>
+      <view class="cell" wx:if="{{item.expiry}}"><text class="cell-label">到期提醒</text><text class="cell-value">提前 {{item.effectiveAlertDays}} 天{{item.alertDays == null ? '（默认）' : ''}}</text></view>
+      <view class="cell"><text class="cell-label">购买日期</text><text class="cell-value">{{item.buyDate || '-'}}</text></view>
+      <view class="cell"><text class="cell-label">购买价格</text><text class="cell-value">{{item.price === '' || item.price == null ? '-' : '¥' + item.price}}</text></view>
+      <view class="cell"><text class="cell-label">购买平台</text><text class="cell-value">{{item.platform || '-'}}</text></view>
+      <view class="cell" wx:if="{{item.expiryMode === 'produce' && item.produceDate}}"><text class="cell-label">生产日期</text><text class="cell-value">{{item.produceDate}}（保质 {{item.shelfDays}} 天）</text></view>
+      <view class="cell"><text class="cell-label">备注</text><text class="cell-value">{{item.note || '-'}}</text></view>
+    </view>
   </view>
 
   <view class="actions">
-    <button class="btn" bindtap="edit">编辑</button>
-    <button class="btn-danger btn" bindtap="del">删除</button>
+    <button class="btn" hover-class="btn-hover" bindtap="edit">编辑</button>
+    <button class="btn btn-danger" hover-class="btn-hover" bindtap="del">删除</button>
   </view>
+  <view class="safe-bottom-sm"></view>
 </block>
