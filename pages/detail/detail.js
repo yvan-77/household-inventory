@@ -1,10 +1,11 @@
 const store = require('../../utils/store.js')
 const api = require('../../utils/api.js')
 
-// 位置名来自首页缓存的家庭位置列表（globalData.family.locations）
+// 位置名、分类名来自首页缓存的家庭信息（globalData.family.locations / categories）
 function show(it) {
   const family = getApp().globalData.family
-  return store.decorate(store.attachLocationNames([it], family && family.locations)[0], store.today())
+  const named = store.attachCategoryNames(store.attachLocationNames([it], family && family.locations), family && family.categories)[0]
+  return store.decorate(named, store.today())
 }
 
 Page({

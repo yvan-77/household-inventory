@@ -5,7 +5,7 @@ const migrate = require('../../utils/migrate.js')
 Page({
   data: {
     ready: false, error: '', family: null, isAdmin: false,
-    list: [], total: 0, keyword: '', location: '', locations: [], tag: 'all', tags: [],
+    list: [], total: 0, keyword: '', location: '', locations: [], tag: 'all', tags: [], categoryId: '', categoryChips: [],
     legacyCount: 0, familyName: '', joinCode: ''
   },
 
@@ -30,29 +30,38 @@ Page({
   load() {
     return api.list().then(items => {
       this.all = items
+      getApp().globalData.items = items // 编辑页按「同名物品最近的分类」预填分类时用，不再额外调用云函数
       this.refresh()
     })
   },
 
-  // 顺序：关键词 + 位置先筛，标签上的数量按这个结果统计（所以「厨房里快过期」的数量是对的），再按标签筛出列表
+  // 顺序：搜索 + 位置 + 分类先筛，标签上的数量按这个结果统计（所以「厨房里快过期」的数量是对的），再按标签筛出列表
   refresh() {
     const family = this.data.family
-    const all = store.attachLocationNames(this.all || [], family && family.locations)
+    const cats = (family && family.categories) || []
+    const all = store.attachCategoryNames(store.attachLocationNames(this.all || [], family && family.locations), cats)
     this.named = all
     let location = this.data.location
     const locations = store.locationsOf(all)
     if (location && locations.indexOf(location) === -1) location = '' // 该位置已无物品
     const t = store.today()
-    const base = store.filterItems(all.map(it => store.decorate(it, t)), { keyword: this.data.keyword, location: location })
+    let categoryId = this.data.categoryId
+    if (categoryId && categoryId !== store.NO_CATEGORY && !cats.some(c => c.id === categoryId)) categoryId = '' // 该分类已被删除
+    const categoryChips = [{ id: '', text: '全部分类' }].concat(cats.map(c => ({ id: c.id, text: c.name })), [{ id: store.NO_CATEGORY, text: '未分类' }])
+    const base = store.filterItems(all.map(it => store.decorate(it, t)), { keyword: this.data.keyword, location: location, categoryId: categoryId })
     const counts = store.tagCounts(base)
     const tags = store.TAGS.map(x => ({ key: x[0], text: x[1], count: counts[x[0]] }))
     const list = store.sortByExpiry(base.filter(it => store.matchesTag(it, this.data.tag)))
-    this.setData({ list: list, total: all.length, locations: locations, location: location, tags: tags })
+    this.setData({ list: list, total: all.length, locations: locations, location: location, tags: tags, categoryId: categoryId, categoryChips: categoryChips })
   },
 
   onTag(e) { this.setData({ tag: e.currentTarget.dataset.tag }, () => this.refresh()) },
 
   onSearch(e) { this.setData({ keyword: e.detail.value }, () => this.refresh()) },
+
+  onPickCategory(e) {
+    this.setData({ categoryId: e.currentTarget.dataset.cat }, () => this.refresh())
+  },
 
   onPickLocation(e) {
     this.setData({ location: e.currentTarget.dataset.loc }, () => this.refresh())
@@ -88,6 +97,7 @@ Page({
   openMenu() {
     // 「用户管理」只对管理员显示；真正的权限校验在 admin 云函数里
     const menu = [['查看邀请码', this.showInvite], ['管理存放位置', () => wx.navigateTo({ url: '/pages/locations/locations' })],
+      ['管理分类', () => wx.navigateTo({ url: '/pages/categories/categories' })],
       ['导出备份', this.exportBackup], ['离开家庭', this.leave]]
     if (this.data.isAdmin) menu.push(['用户管理', () => wx.navigateTo({ url: '/pages/admin/admin' })])
     wx.showActionSheet({

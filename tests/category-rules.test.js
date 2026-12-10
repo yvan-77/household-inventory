@@ -105,4 +105,23 @@ assert.strictEqual(r.detectCategory('', items, withMine), '')
 assert.strictEqual(r.detectCategory('牛奶', undefined, withMine), 'c_food')
 assert.strictEqual(r.detectCategory('牛奶', items, []), '')
 
+// ---------- 用户手动选择后不覆盖 ----------
+assert.deepStrictEqual(r.autoPick(false, '牛奶', items, withMine), { categoryId: 'c_daily', auto: true })   // 没手动选过：预填
+assert.strictEqual(r.autoPick(true, '牛奶', items, withMine), null)                                          // 手动选过：不动
+assert.strictEqual(r.autoPick(true, '', items, withMine), null)
+assert.deepStrictEqual(r.autoPick(false, '牛奶糖', [], withMine), { categoryId: 'c_food', auto: true })
+assert.deepStrictEqual(r.autoPick(false, '牛', [], withMine), { categoryId: '', auto: false })              // 继续输入后不再匹配：清掉自动选的
+// 模拟逐字输入：自动值随输入变化，一旦手动选择就固定
+let touched = false, cur = ''
+'酸奶'.split('').reduce((acc, ch) => {
+  const name = acc + ch
+  const p = r.autoPick(touched, name, [], withMine)
+  if (p) cur = p.categoryId
+  return name
+}, '')
+assert.strictEqual(cur, 'c_food')
+touched = true; cur = 'c_pet'                                                                                 // 用户手动选了宠物
+assert.strictEqual(r.autoPick(touched, '面膜', [], withMine), null)
+assert.strictEqual(cur, 'c_pet')
+
 console.log('category-rules.test.js: all assertions passed')

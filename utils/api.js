@@ -61,6 +61,10 @@ const leaveFamily = () => fam('leaveFamily')
 const addLocation = name => fam('addLocation', { name: name })
 const renameLocation = (id, name) => fam('renameLocation', { id: id, name: name })
 const removeLocation = id => fam('removeLocation', { id: id })
+// 物品分类（同样家庭共用，成员都能改）。返回更新后的家庭信息（含 categories）
+const addCategory = name => fam('addCategory', { name: name })
+const renameCategory = (id, name) => fam('renameCategory', { id: id, name: name })
+const removeCategory = id => fam('removeCategory', { id: id })
 
 // ---------- 物品 ----------
 const list = () => itm('list')
@@ -163,7 +167,7 @@ function deleteFile(fileID) {
 module.exports = {
   call, buildPhotoPath, buildAvatarPath, compressOptions, PHOTO_MAX_WIDTH, PHOTO_QUALITY, AUTH_FAIL_CODES,
   login, getMe, updateProfile, listUsers, setStatus, uploadAvatar,
-  getMyFamily, createFamily, joinFamily, leaveFamily, addLocation, renameLocation, removeLocation,
+  getMyFamily, createFamily, joinFamily, leaveFamily, addLocation, renameLocation, removeLocation, addCategory, renameCategory, removeCategory,
   list, get, add, update, remove, adjustQuantity,
   pickPhoto, uploadPhoto, deleteFile
 }

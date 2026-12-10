@@ -16,6 +16,16 @@
 <view class="card">
   <view class="label">名称 *</view>
   <input class="field" value="{{form.name}}" data-f="name" bindinput="onInput" placeholder="如：牛奶" />
+  <view class="label">分类{{catAuto ? '（已根据名称自动选择，可修改）' : ''}}</view>
+  <view class="alerts">
+    <view wx:for="{{catChips}}" wx:key="id" class="opt {{form.categoryId === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="onPickCategory">{{item.text}}</view>
+    <view class="opt" bindtap="showNewCat">＋ 新建分类</view>
+  </view>
+  <view wx:if="{{creatingCat}}" class="newloc">
+    <input class="field grow" value="{{newCatName}}" bindinput="onNewCatName" placeholder="新分类名称，最长 10 个字" maxlength="10" focus />
+    <view class="mini" bindtap="addCategory">添加</view>
+    <view class="mini gray" bindtap="cancelNewCat">取消</view>
+  </view>
   <view class="label">存放位置</view>
   <picker range="{{locNames}}" value="{{locIndex}}" bindchange="onPickLocation">
     <view class="field">{{locNames[locIndex]}}</view>

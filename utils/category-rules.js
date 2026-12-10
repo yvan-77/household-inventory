@@ -81,4 +81,12 @@ function detectCategory(name, items, categories, excludeId) {
   return detectByHistory(name, items, categories, excludeId) || detectByKeyword(name, categories)
 }
 
-module.exports = { RULES, VETO, normalizeName, keywordCandidates, detectByKeyword, detectByHistory, detectCategory }
+// 编辑页每次名称变化时调用。用户手动选过（touched）就返回 null，表示不要动；
+// 否则返回 { categoryId, auto }，categoryId 可能为 ''（没匹配，清掉之前自动选的）。
+function autoPick(touched, name, items, categories, excludeId) {
+  if (touched) return null
+  const id = detectCategory(name, items, categories, excludeId)
+  return { categoryId: id, auto: !!id }
+}
+
+module.exports = { autoPick, RULES, VETO, normalizeName, keywordCandidates, detectByKeyword, detectByHistory, detectCategory }

@@ -23,6 +23,7 @@
   </view>
 
   <view class="card">
+    <view class="kv"><text class="k">分类</text><text>{{item.category || '未分类'}}</text></view>
     <view class="kv"><text class="k">存放位置</text><text>{{item.location || '未设置'}}</text></view>
     <view class="kv"><text class="k">低库存提醒</text><text>{{item.lowStock == null ? '未设置' : '剩余 ≤ ' + item.lowStock + item.unit + (item.isLow ? '（库存少）' : '')}}</text></view>
     <view class="kv" wx:if="{{item.expiry}}"><text class="k">到期提醒</text><text>提前 {{item.effectiveAlertDays}} 天{{item.alertDays == null ? '（默认）' : ''}}</text></view>

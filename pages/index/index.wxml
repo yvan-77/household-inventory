@@ -40,6 +40,10 @@
     <view wx:for="{{locations}}" wx:key="*this" class="chip {{location === item ? 'active' : ''}}" data-loc="{{item}}" bindtap="onPickLocation">{{item}}</view>
   </scroll-view>
 
+  <scroll-view scroll-x class="chips tags">
+    <view wx:for="{{categoryChips}}" wx:key="id" class="chip {{categoryId === item.id ? 'active' : ''}}" data-cat="{{item.id}}" bindtap="onPickCategory">{{item.text}}</view>
+  </scroll-view>
+
   <view wx:if="{{total === 0}}" class="empty">还没有物品，点右下角「＋」添加</view>
   <view wx:elif="{{list.length === 0}}" class="empty">没有符合条件的物品</view>
 
@@ -48,7 +52,7 @@
     <view wx:else class="thumb ph">无图</view>
     <view class="info">
       <view class="name">{{item.name}}</view>
-      <view class="muted">{{item.location || '未设置位置'}} · 剩 {{item.qty}}{{item.unit}}<text wx:if="{{item.isLow}}" class="soon"> · 库存少</text></view>
+      <view class="muted">{{item.category || '未分类'}} · {{item.location || '未设置位置'}} · 剩 {{item.qty}}{{item.unit}}<text wx:if="{{item.isLow}}" class="soon"> · 库存少</text></view>
       <view class="{{item.status}}">{{item.statusText}}<text wx:if="{{item.expiry}}" class="muted">（{{item.expiry}}）</text></view>
     </view>
   </view>
