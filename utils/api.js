@@ -1,6 +1,8 @@
 // 云端数据层：封装云函数调用和照片上传。页面只通过本文件和 utils/store.js（纯逻辑）工作。
 // wx 只在函数体内引用，模块本身可被 node 加载（见 tests/api.test.js）。
 
+const cache = require('./cache.js')
+
 function apiError(code, message) {
   const e = new Error(message || '请求失败')
   e.code = code
@@ -30,7 +32,10 @@ function call(name, data) {
         const r = res.result || {}
         if (r.ok) resolve(r.data)
         else {
-          if (name !== 'auth' && AUTH_FAIL_CODES.indexOf(r.code) !== -1) goLogin()
+          if (name !== 'auth' && AUTH_FAIL_CODES.indexOf(r.code) !== -1) {
+            cache.clearAll(cache.wxStorage()) // 登录态失效：被禁用/未审核的用户不能再看到缓存数据
+            goLogin()
+          }
           reject(apiError(r.code, r.message))
         }
       },
@@ -56,7 +61,7 @@ const setStatus = (id, status) => call('admin', { action: 'setStatus', id: id, s
 const getMyFamily = () => fam('getMyFamily')
 const createFamily = name => fam('createFamily', { name: name })
 const joinFamily = inviteCode => fam('joinFamily', { inviteCode: inviteCode })
-const leaveFamily = () => fam('leaveFamily')
+const leaveFamily = () => fam('leaveFamily').then(r => { cache.clearAll(cache.wxStorage()); return r })
 // 存放位置（家庭共用，成员都能改）。返回更新后的家庭信息（含 locations）
 const addLocation = name => fam('addLocation', { name: name })
 const renameLocation = (id, name) => fam('renameLocation', { id: id, name: name })

@@ -140,5 +140,18 @@ assert.strictEqual(migrate.pendingCount(), 3)
   await assert.rejects(api.call('items', { code: 'PENDING' }))
   assert.strictEqual(jumps.length, 3)
 
+  // 登录态错误码会清掉首页缓存；退出家庭成功后也清；其他错误码不清
+  const store2 = { 'inv_cache_v1:u1': { x: 1 }, items: [1] }
+  global.wx.getStorageInfoSync = () => ({ keys: Object.keys(store2) })
+  global.wx.removeStorageSync = k => { delete store2[k] }
+  global.wx.cloud.callFunction = o => o.success({ result: o.data.code ? { ok: false, code: o.data.code, message: 'm' } : { ok: true, data: 1 } })
+  await assert.rejects(api.call('items', { code: 'INVALID_INPUT' }))
+  assert.ok('inv_cache_v1:u1' in store2)
+  await assert.rejects(api.call('items', { code: 'DISABLED' }))
+  assert.deepStrictEqual(Object.keys(store2), ['items'])                 // v1 本地数据不受影响
+  store2['inv_cache_v1:u1'] = { x: 1 }
+  assert.strictEqual(await api.leaveFamily(), 1)
+  assert.deepStrictEqual(Object.keys(store2), ['items'])
+
   console.log('client.test.js: all assertions passed')
 })().catch(e => { console.error(e); process.exit(1) })
