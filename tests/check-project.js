@@ -1,7 +1,9 @@
 // 运行：node tests/check-project.js
-// 检查：所有 .json 语法；app.json 里每个页面都有 wxml/wxss/js/json 四个文件。
+// 检查：所有 .json 语法；所有 .js 语法（node --check）；app.json 里每个页面都有 wxml/wxss/js/json 四个文件；
+// 云函数目录结构（cloudfunctionRoot、index.js、package.json 依赖 wx-server-sdk、DYNAMIC_CURRENT_ENV）；环境 ID 只出现在 config.js。
 const fs = require('fs')
 const path = require('path')
+const { execFileSync } = require('child_process')
 const root = path.join(__dirname, '..')
 let bad = 0
 
@@ -28,5 +30,40 @@ app.pages.forEach(p => {
     else { bad++; console.log('FAIL page  missing ' + p + '.' + ext) }
   })
 })
+
+const files = walk(root, [])
+const rel = f => path.relative(root, f)
+const ok = (kind, msg) => console.log('ok   ' + kind + ' ' + msg)
+const no = (kind, msg) => { bad++; console.log('FAIL ' + kind + ' ' + msg) }
+
+// 所有 js 语法
+files.filter(f => f.endsWith('.js')).forEach(f => {
+  try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); ok('js   ', rel(f)) }
+  catch (e) { no('js   ', rel(f) + ': ' + String(e.stderr || e.message).split('\n')[0]) }
+})
+
+// 云函数目录
+const cfg = JSON.parse(fs.readFileSync(path.join(root, 'project.config.json'), 'utf8'))
+const cfRoot = cfg.cloudfunctionRoot
+if (!cfRoot || !fs.existsSync(path.join(root, cfRoot))) no('cloud', 'project.config.json 的 cloudfunctionRoot 缺失或目录不存在')
+else {
+  ok('cloud', 'cloudfunctionRoot = ' + cfRoot)
+  ;['family', 'items'].forEach(name => {
+    const dir = path.join(root, cfRoot, name)
+    const idx = path.join(dir, 'index.js')
+    let pkg = null
+    try { pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) } catch (e) { /* 下面报错 */ }
+    if (!fs.existsSync(idx)) return no('cloud', name + '/index.js 缺失')
+    if (!pkg || !pkg.dependencies || !pkg.dependencies['wx-server-sdk']) return no('cloud', name + '/package.json 缺少 wx-server-sdk 依赖')
+    if (!/DYNAMIC_CURRENT_ENV/.test(fs.readFileSync(idx, 'utf8'))) return no('cloud', name + '/index.js 未使用 DYNAMIC_CURRENT_ENV')
+    ok('cloud', name + ' (index.js, package.json, DYNAMIC_CURRENT_ENV)')
+  })
+}
+
+// 环境 ID 只能写在 config.js（README 和 tests 除外）
+const envId = require(path.join(root, 'config.js')).ENV
+files.filter(f => /\.(js|json|wxml|wxss)$/.test(f) && rel(f) !== 'config.js' && !rel(f).startsWith('tests' + path.sep) && rel(f) !== 'project.private.config.json')
+  .forEach(f => { if (fs.readFileSync(f, 'utf8').indexOf(envId) !== -1) no('env  ', '环境 ID 出现在 ' + rel(f)) })
+ok('env  ', '环境 ID 只在 config.js')
 
 process.exit(bad ? 1 : 0)
