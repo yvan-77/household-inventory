@@ -1,11 +1,18 @@
 <view class="muted tip">家庭成员共用这份分类列表。重命名会自动同步到物品；还有物品在用的分类不能删除。</view>
 
-<view class="card row" wx:for="{{categories}}" wx:key="id">
-  <view class="name">{{item.name}}</view>
-  <view class="op" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="rename">重命名</view>
-  <view class="op danger" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="remove">删除</view>
+<view wx:if="{{categories.length > 0}}" class="group fade-in">
+  <view class="group-in">
+    <view class="cell" wx:for="{{categories}}" wx:key="id">
+      <view class="name">{{item.name}}</view>
+      <view class="op" hover-class="op-hover" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="rename">重命名</view>
+      <view class="op danger" hover-class="op-hover" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="remove">删除</view>
+    </view>
+  </view>
 </view>
 
-<view wx:if="{{loaded && categories.length === 0}}" class="empty">还没有分类</view>
+<view wx:if="{{loaded && categories.length === 0}}" class="empty">
+  <view class="empty-title">还没有分类</view>
+</view>
 
-<button class="btn add" bindtap="add">＋ 新增分类</button>
+<button class="btn add" hover-class="btn-hover" bindtap="add">＋ 新增分类</button>
+<view class="safe-bottom-sm"></view>

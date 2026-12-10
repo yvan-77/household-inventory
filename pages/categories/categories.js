@@ -41,7 +41,7 @@ Page({
     wx.showModal({
       title: '删除分类',
       content: '确定删除「' + e.currentTarget.dataset.name + '」吗？',
-      confirmColor: '#fa5151',
+      confirmColor: '#FF3B30',
       success: r => { if (r.confirm) this.run(api.removeCategory(id)) }
     })
   }
