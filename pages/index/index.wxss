@@ -1,20 +1,14 @@
-.bar { padding: 20rpx; background: #fff; }
-.search { background: #f0f0f0; border-radius: 8rpx; padding: 14rpx 20rpx; }
-.chips { white-space: nowrap; background: #fff; padding: 0 20rpx 16rpx; }
-.chip { display: inline-block; padding: 8rpx 24rpx; margin-right: 16rpx; border-radius: 30rpx; background: #f0f0f0; font-size: 26rpx; }
-.chip.active { background: #07c160; color: #fff; }
-.empty { text-align: center; color: #999; margin-top: 160rpx; }
-.row { display: flex; align-items: center; }
-.thumb { width: 130rpx; height: 130rpx; border-radius: 8rpx; background: #eee; flex-shrink: 0; }
-.ph { color: #aaa; font-size: 24rpx; display: flex; align-items: center; justify-content: center; }
-.info { margin-left: 20rpx; flex: 1; min-width: 0; }
-.name { font-size: 32rpx; font-weight: bold; }
-.fab { position: fixed; right: 40rpx; bottom: 60rpx; width: 110rpx; height: 110rpx; line-height: 104rpx; text-align: center; border-radius: 55rpx; background: #07c160; color: #fff; font-size: 64rpx; box-shadow: 0 4rpx 12rpx rgba(0,0,0,.25); }
-.head { display: flex; align-items: center; justify-content: space-between; padding: 20rpx 24rpx 0; background: #fff; }
-.fname { font-size: 32rpx; font-weight: bold; }
-.menu { color: #07c160; font-size: 26rpx; }
-.banner { background: #fff7e6; color: #ff8c00; }
-.title { font-size: 32rpx; font-weight: bold; margin-bottom: 8rpx; }
-.field { background: #f6f6f6; border-radius: 8rpx; padding: 16rpx 20rpx; margin: 16rpx 0; }
-.retry { margin: 30rpx 60rpx; }
-.tags { padding-top: 0; }
+.head { display: flex; align-items: flex-end; justify-content: space-between; padding: 16rpx 32rpx 8rpx; }
+.head-main { min-width: 0; }
+.menu { color: var(--primary); font-size: 28rpx; padding: 12rpx 0 12rpx 24rpx; flex-shrink: 0; transition: opacity 0.15s; }
+.menu-hover { opacity: 0.5; }
+.banner { background: var(--orange-soft); color: var(--orange-ink); }
+.note { margin: 0 56rpx; }
+.retry { margin: 40rpx 80rpx 0; }
+.left { text-align: left; }
+.thumb { width: 120rpx; height: 120rpx; border-radius: var(--radius-thumb); background: var(--fill); flex-shrink: 0; }
+.ph { color: var(--text-2); font-size: 22rpx; display: flex; align-items: center; justify-content: center; }
+.info { margin-left: 24rpx; flex: 1; min-width: 0; }
+.name { font-size: 32rpx; font-weight: 600; }
+.meta { margin-top: 2rpx; }
+.status-row { margin-top: 8rpx; }

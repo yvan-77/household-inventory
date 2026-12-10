@@ -1,38 +1,80 @@
 const store = require('../../utils/store.js')
 const api = require('../../utils/api.js')
 const migrate = require('../../utils/migrate.js')
+const cache = require('../../utils/cache.js')
 
 Page({
   data: {
     ready: false, error: '', family: null, isAdmin: false,
-    list: [], total: 0, keyword: '', location: '', locations: [], tag: 'all', tags: [], categoryId: '', categoryChips: [],
+    list: [], total: 0, keyword: '', location: '', locations: [], tag: 'all', categoryId: '', categoryChips: [],
+    tags: store.TAGS.map(x => ({ key: x[0], text: x[1], count: '' })), // 数据回来前先显示分段控件（没有数字）
+    skeleton: [0, 1, 2, 3, 4], // 骨架屏占位行数
     legacyCount: 0, familyName: '', joinCode: ''
   },
 
   onShow() { this.init() },
 
-  // 先确认有没有家庭，有则拉物品
+  // 启动链路：
+  //  1. 登录页（app 第一个页面）getMe 确认已通过，把 me 放进 globalData 后才跳到这里。
+  //  2. 这里先用缓存立刻渲染（只在第 1 步确认过的用户才读，键带 openid），没有缓存就显示骨架屏。
+  //  3. getMe 和 getMyFamily 互不依赖，并行请求（family 云函数自己也校验审核状态）。
+  //  4. items.list 必须等 getMyFamily：它会在老家庭首次读取时完成位置/分类迁移，list 的结果依赖迁移完成。
+  //     例外：本次有缓存时，说明这个家庭以前读过、迁移早已完成，list 与前两个一起并行，家庭 id 对得上就直接用。
+  //  云端结果一律覆盖缓存；任何一步出现登录态错误码，api.js 会清缓存并跳回登录页。
   init() {
-    wx.showLoading({ title: '加载中', mask: true })
-    // 先确认登录态；不是已通过的用户就回登录页（业务云函数本身也会拒绝，这里只是少一次无谓调用）
-    return api.getMe().then(me => {
-      if (!me || me.status !== 'approved') { wx.reLaunch({ url: '/pages/login/login' }); return null }
-      this.setData({ isAdmin: me.role === 'admin' })
-      return api.getMyFamily().then(family => {
-        getApp().globalData.family = family
-        this.setData({ ready: true, error: '', family: family, legacyCount: migrate.pendingCount() })
-        return family ? this.load() : null
-      })
-    }).catch(e => this.setData({ ready: true, error: e.message }))
-      .then(() => wx.hideLoading(), () => wx.hideLoading())
+    const app = getApp()
+    if (this.data.error) this.setData({ ready: false, error: '' }) // 点「重试」后回到骨架屏
+    if (!this.data.ready) this.showCache(app.globalData.me && app.globalData.me.openid)
+    const prefetch = this.cachedFamilyId ? api.list().catch(() => null) : null
+    return Promise.all([api.getMe(), api.getMyFamily()]).then(r => {
+      const me = r[0], family = r[1]
+      if (!me || me.status !== 'approved') {
+        cache.clearAll(cache.wxStorage())
+        wx.reLaunch({ url: '/pages/login/login' })
+        return null
+      }
+      app.globalData.me = me
+      this.uid = me.openid
+      cache.clearOthers(cache.wxStorage(), me.openid) // 换了用户：旧用户的缓存不留
+      app.globalData.family = family
+      if (this.cachedFamilyId && (!family || family.id !== this.cachedFamilyId)) { // 缓存属于别的家庭：丢弃
+        this.all = []
+        app.globalData.items = []
+      }
+      this.setData({ isAdmin: me.role === 'admin', ready: true, error: '', family: family, legacyCount: migrate.pendingCount() })
+      if (!family) { cache.clear(cache.wxStorage(), me.openid); return null }
+      if (prefetch && family.id === this.cachedFamilyId) return prefetch.then(items => items ? this.apply(items) : this.load())
+      return this.load()
+    }).catch(e => {
+      if (api.AUTH_FAIL_CODES.indexOf(e.code) !== -1) return // api.js 已清缓存并跳登录页
+      if (this.data.family && this.all) wx.showToast({ title: e.message, icon: 'none' }) // 已有内容（缓存或上次结果）：保留，只提示
+      else this.setData({ ready: true, error: e.message })
+    })
+  },
+
+  // 先显示缓存。缓存只用于首屏，云端返回后会覆盖。
+  showCache(uid) {
+    this.cachedFamilyId = ''
+    const c = uid && cache.read(cache.wxStorage(), uid)
+    if (!c) return
+    const app = getApp()
+    this.cachedFamilyId = c.family.id
+    this.all = c.items
+    app.globalData.family = c.family
+    app.globalData.items = c.items
+    this.setData({ ready: true, family: c.family, legacyCount: migrate.pendingCount() })
+    this.refresh()
   },
 
   load() {
-    return api.list().then(items => {
-      this.all = items
-      getApp().globalData.items = items // 编辑页按「同名物品最近的分类」预填分类时用，不再额外调用云函数
-      this.refresh()
-    })
+    return api.list().then(items => this.apply(items))
+  },
+
+  apply(items) {
+    this.all = items
+    getApp().globalData.items = items // 编辑页按「同名物品最近的分类」预填分类时用，不再额外调用云函数
+    cache.write(cache.wxStorage(), this.uid, this.data.family, items, Date.now())
+    this.refresh()
   },
 
   // 顺序：搜索 + 位置 + 分类先筛，标签上的数量按这个结果统计（所以「厨房里快过期」的数量是对的），再按标签筛出列表
@@ -127,9 +169,9 @@ Page({
     wx.showModal({
       title: '离开家庭',
       content: '离开后将看不到这个家庭的物品。如果你是最后一位成员，家庭和所有物品会被永久删除。',
-      confirmColor: '#fa5151',
+      confirmColor: '#FF3B30',
       success: r => {
-        if (r.confirm) this.run(api.leaveFamily().then(() => { this.all = [] }), '操作失败')
+        if (r.confirm) this.run(api.leaveFamily().then(() => { this.all = []; this.cachedFamilyId = '' }), '操作失败')
       }
     })
   },

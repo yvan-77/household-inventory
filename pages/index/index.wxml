@@ -1,61 +1,111 @@
 <view wx:if="{{error}}" class="empty">
+  <view class="empty-title">加载失败</view>
   <view>{{error}}</view>
-  <button class="btn retry" bindtap="init">重试</button>
+  <button class="btn retry" hover-class="btn-hover" bindtap="init">重试</button>
 </view>
 
 <block wx:elif="{{ready && !family}}">
-  <view class="card">
-    <view class="title">创建家庭</view>
-    <view class="muted">创建后会得到一个邀请码，家人用它加入，共享同一份库存。</view>
-    <input class="field" value="{{familyName}}" bindinput="onFamilyName" placeholder="家庭名称（可不填）" maxlength="20" />
-    <button class="btn" bindtap="createFamily">创建家庭</button>
+  <view class="head">
+    <view class="large-title">欢迎使用</view>
   </view>
-  <view class="card">
-    <view class="title">加入已有家庭</view>
-    <input class="field" value="{{joinCode}}" bindinput="onJoinCode" placeholder="输入 6 位邀请码" maxlength="6" />
-    <button class="btn" bindtap="joinFamily">加入家庭</button>
+  <view class="group-title">创建家庭</view>
+  <view class="group">
+    <view class="group-in">
+      <view class="cell">
+        <input class="cell-input left" value="{{familyName}}" bindinput="onFamilyName" placeholder="家庭名称（可不填）" maxlength="20" />
+      </view>
+    </view>
   </view>
+  <view class="muted note">创建后会得到一个邀请码，家人用它加入，共享同一份库存。</view>
+  <button class="btn" hover-class="btn-hover" bindtap="createFamily">创建家庭</button>
+
+  <view class="group-title">加入已有家庭</view>
+  <view class="group">
+    <view class="group-in">
+      <view class="cell">
+        <input class="cell-input left" value="{{joinCode}}" bindinput="onJoinCode" placeholder="输入 6 位邀请码" maxlength="6" />
+      </view>
+    </view>
+  </view>
+  <button class="btn" hover-class="btn-hover" bindtap="joinFamily">加入家庭</button>
 </block>
 
-<block wx:elif="{{family}}">
+<!-- 主界面：标题和分段控件立即显示，不等数据；列表区域没数据时显示骨架屏 -->
+<block wx:else>
   <view class="head">
-    <view class="fname">{{family.name}}<text class="muted"> · {{family.memberCount}} 位成员</text></view>
-    <view class="menu" bindtap="openMenu">邀请码 / 更多</view>
+    <view class="head-main">
+      <view class="large-title">{{family ? family.name : '家庭库存'}}</view>
+      <view class="muted" wx:if="{{family}}">{{family.memberCount}} 位成员</view>
+    </view>
+    <view class="menu" hover-class="menu-hover" bindtap="openMenu" wx:if="{{family}}">邀请码 / 更多</view>
   </view>
 
   <view wx:if="{{legacyCount > 0}}" class="card banner" bindtap="importLegacy">
     检测到本机有 {{legacyCount}} 件 v1 数据，点此导入到云端
   </view>
 
-  <view class="bar">
-    <input class="search" placeholder="按名称搜索" value="{{keyword}}" bindinput="onSearch" confirm-type="search" />
+  <view class="search-bar">
+    <view class="search-icon"></view>
+    <input class="search-input" placeholder="搜索名称" value="{{keyword}}" bindinput="onSearch" confirm-type="search" />
   </view>
 
-  <scroll-view scroll-x class="chips tags">
-    <view wx:for="{{tags}}" wx:key="key" class="chip {{tag === item.key ? 'active' : ''}}" data-tag="{{item.key}}" bindtap="onTag">{{item.text}} {{item.count}}</view>
-  </scroll-view>
+  <view class="seg">
+    <view wx:for="{{tags}}" wx:key="key" class="seg-item {{tag === item.key ? 'active' : ''}}" data-tag="{{item.key}}" bindtap="onTag">{{item.text}}<text wx:if="{{item.count !== ''}}" class="seg-count">{{item.count}}</text></view>
+  </view>
 
-  <scroll-view scroll-x class="chips" wx:if="{{locations.length}}">
-    <view class="chip {{location === '' ? 'active' : ''}}" data-loc="" bindtap="onPickLocation">全部</view>
+  <scroll-view scroll-x class="chips" show-scrollbar="{{false}}" wx:if="{{locations.length}}">
+    <view class="chip {{location === '' ? 'active' : ''}}" data-loc="" bindtap="onPickLocation">全部位置</view>
     <view wx:for="{{locations}}" wx:key="*this" class="chip {{location === item ? 'active' : ''}}" data-loc="{{item}}" bindtap="onPickLocation">{{item}}</view>
   </scroll-view>
 
-  <scroll-view scroll-x class="chips tags">
+  <scroll-view scroll-x class="chips" show-scrollbar="{{false}}" wx:if="{{categoryChips.length}}">
     <view wx:for="{{categoryChips}}" wx:key="id" class="chip {{categoryId === item.id ? 'active' : ''}}" data-cat="{{item.id}}" bindtap="onPickCategory">{{item.text}}</view>
   </scroll-view>
 
-  <view wx:if="{{total === 0}}" class="empty">还没有物品，点右下角「＋」添加</view>
-  <view wx:elif="{{list.length === 0}}" class="empty">没有符合条件的物品</view>
-
-  <view class="card row" wx:for="{{list}}" wx:key="id" data-id="{{item.id}}" bindtap="openDetail">
-    <image wx:if="{{item.photo}}" class="thumb" src="{{item.photo}}" mode="aspectFill" />
-    <view wx:else class="thumb ph">无图</view>
-    <view class="info">
-      <view class="name">{{item.name}}</view>
-      <view class="muted">{{item.category || '未分类'}} · {{item.location || '未设置位置'}} · 剩 {{item.qty}}{{item.unit}}<text wx:if="{{item.isLow}}" class="soon"> · 库存少</text></view>
-      <view class="{{item.status}}">{{item.statusText}}<text wx:if="{{item.expiry}}" class="muted">（{{item.expiry}}）</text></view>
+  <!-- 骨架屏：灰色占位行 + 一层光泽扫过 -->
+  <view wx:if="{{!ready}}" class="group sk-wrap">
+    <view class="group-in">
+      <view class="cell" wx:for="{{skeleton}}" wx:key="*this">
+        <view class="sk sk-thumb"></view>
+        <view class="sk-lines">
+          <view class="sk sk-line"></view>
+          <view class="sk sk-line sk-line-short"></view>
+          <view class="sk sk-line sk-line-tiny"></view>
+        </view>
+      </view>
     </view>
+    <view class="sk-sweep"></view>
   </view>
 
-  <view class="fab" bindtap="add">＋</view>
+  <block wx:if="{{ready}}">
+    <view wx:if="{{total === 0}}" class="empty">
+      <view class="empty-title">还没有物品</view>
+      <view>点右下角「＋」添加第一件</view>
+    </view>
+    <view wx:elif="{{list.length === 0}}" class="empty">
+      <view class="empty-title">没有符合条件的物品</view>
+      <view>换个筛选条件试试</view>
+    </view>
+
+    <view wx:if="{{list.length > 0}}" class="group fade-in">
+      <view class="group-in">
+        <view class="cell" hover-class="cell-hover" hover-stay-time="50" wx:for="{{list}}" wx:key="id" data-id="{{item.id}}" bindtap="openDetail">
+          <image wx:if="{{item.photo}}" class="thumb" src="{{item.photo}}" mode="aspectFill" />
+          <view wx:else class="thumb ph">无图</view>
+          <view class="info">
+            <view class="name">{{item.name}}</view>
+            <view class="muted meta">{{item.category || '未分类'}} · {{item.location || '未设置位置'}} · 剩 {{item.qty}}{{item.unit}}</view>
+            <view class="status-row">
+              <text class="pill pill-{{item.status}}">{{item.statusText}}</text>
+              <text wx:if="{{item.isLow}}" class="pill pill-soon">库存少</text>
+              <text wx:if="{{item.expiry}}" class="muted">{{item.expiry}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <view class="safe-bottom"></view>
+  <view wx:if="{{family}}" class="fab" hover-class="fab-hover" bindtap="add">＋</view>
 </block>
