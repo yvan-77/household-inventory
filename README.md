@@ -5,6 +5,14 @@
 - AppID：`wxd630fbf336766386`（`project.config.json`）
 - 云开发环境 ID：`cloud1-d9g0jrg4n93e063c5`，只写在 `config.js`；云函数里用 `cloud.DYNAMIC_CURRENT_ENV`，不写死。
 
+## 已部署过的用户：升级到存放位置版本只需两步
+
+1. **重新部署 `family` 和 `items` 两个云函数**（右键 →「上传并部署：云端安装依赖」）。`auth`、`admin` 这次没有改动，不用重新部署，环境变量保持不变。
+2. **不需要新建集合**，不需要改权限。位置列表存在 `families` 文档里。
+3. 部署后打开小程序，旧数据会在首次进入首页时自动迁移（见下文「升级到存放位置版本：怎么迁移旧数据」），然后按「升级后验证清单」检查。
+
+注意：必须两个函数都重新部署。只部署 `items` 的话，物品位置会因为找不到位置列表而保存失败；只部署 `family` 的话，物品页拿不到新字段。
+
 ## 第一次使用：你需要手动做的步骤
 
 代码已就绪，但云函数、数据库和管理员名单需要你在开发者工具和控制台里操作。按顺序：
@@ -43,25 +51,44 @@
 ## 数据与权限设计
 
 - 小程序端不碰数据库，所有读写走云函数，云函数用 `cloud.getWXContext().OPENID` 识别调用者。
-- `families`：`{ name, inviteCode, members: [openid], createdAt }`。一个用户只能在一个家庭里（不做多家庭切换）。最后一个成员退出时，家庭、物品和照片一并删除。
-- `items`：`{ familyId, name, photo(fileID), location, qty, unit, buyDate, expiry, expiryMode, produceDate, shelfDays, price, platform, note, createdAt, updatedAt }`。
+- `families`：`{ name, inviteCode, members: [openid], createdAt, locations: [{id, name}], locationsMigrated }`。一个用户只能在一个家庭里（不做多家庭切换）。最后一个成员退出时，家庭、物品和照片一并删除。
+- `items`：`{ familyId, name, photo(fileID), placePhoto(fileID), locationId, lowStock, alertDays, qty, unit, buyDate, expiry, expiryMode, produceDate, shelfDays, price, platform, note, createdAt, updatedAt }`。
 - 云函数不接受客户端传来的 familyId，而是按 OPENID 查出所在家庭，物品读写只限该家庭；访问别家物品一律返回「物品不存在」。
 - 邀请码 6 位，字母表 `ABCDEFGHJKMNPQRSTUVWXYZ23456789`（去掉 0/O/1/I/L），生成时查重，最多 20 位成员。
 - 照片 fileID 必须落在本家庭目录下才会被接受。
+
+## 存放位置、提醒规则与筛选（v2.1）
+
+**存放位置。** 每个家庭一份共用列表，预置「厨房、卧室、客厅、卫生间、阳台、储物间」，只有一层，成员都能增删改（首页菜单 →「管理存放位置」；编辑物品时选「＋ 新建位置」可直接新建，不用跳页）。名称最长 10 个字，同一家庭内不能重名（忽略大小写和首尾空格），最多 50 个。
+
+- **存储方式：** 位置列表内嵌在 `families` 文档的 `locations` 字段，**不需要新建集合**。理由：位置列表很小（几个到几十个），随家庭一起读出，首页和编辑页不用多一次查询；家庭文档本来就只有成员能读写。代价是整个列表读后写，两位成员同一瞬间改位置时后写覆盖先写，家庭场景可接受。
+- **物品存 `locationId` 而不是名字：** 重命名位置只改家庭文档，物品不用同步，不会改漏。删除位置时云函数检查有没有物品在用，有就拒绝并提示先把物品挪走。
+- 位置 id、名称、归属都在 `family` 云函数里校验；`items` 云函数只接受本家庭已有的 `locationId`，别的家庭的 id 会被拒绝。
+
+**放置位置照片。** 每个物品除物品照片外，可再加一张「放置位置照片」（拍这个东西放在哪里），详情页并排显示，点击可左右滑动预览。两张照片的云存储路径都是 `familyId/时间戳-随机串.扩展名`，云函数要求 fileID 落在本家庭目录下；更换、删除照片或删除物品时，云函数清理旧文件。
+
+**上传前压缩。** 用 `wx.compressImage`：JPEG 质量 60；图片宽度超过 1280px 时按宽度等比缩到 1280，小图不放大；取不到尺寸时只压质量。选 `wx.compressImage` 而不是 canvas，是因为它在原生层处理，不占小程序内存，也没有 canvas 尺寸上限的坑。压缩失败（基础库太旧、格式不支持）时退回原图继续上传，不会让保存失败。注意 `quality` 只对 JPEG 有效，PNG 可能不会变小。
+
+**到期提醒天数。** 每个物品可设「提前提醒天数」（编辑页有「默认 / 3天 / 7天 / 30天 / 90天 / 自定义」）。没填时按总保质期自动取默认值：总保质期从购买日期算到到期日（没有购买日期就从录入日算），≤ 30 天用 3 天，≤ 180 天用 14 天，更长用 30 天。剩余天数 ≤ 提醒天数标橙，已过期标红。规则在 `utils/store.js`（`defaultAlertDays`、`alertDaysOf`），有边界测试。
+
+**低库存。** 物品可设「低库存阈值」，剩余数量 ≤ 阈值算「剩余少」；没填就不参与。
+
+**首页筛选。** 顶部标签「全部 / 快过期 / 已过期 / 剩余少」，可再叠加位置筛选和名称搜索（比如厨房里快过期的）。标签上的数字是在当前位置和搜索条件下的数量。
 
 ## 目录结构
 
 ```
 app.js / config.js           云开发初始化 / 环境 ID
-utils/store.js               纯逻辑：到期日换算、状态、排序、筛选、备份格式
+utils/store.js               纯逻辑：到期日换算、提醒天数默认规则、状态、排序、标签与位置筛选、备份格式
 utils/api.js                 云函数调用、照片选择与上传
 utils/migrate.js             v1 本地数据导入云端
 pages/login                  登录首页（第一个页面）：登录、可选头像昵称、待审核/禁用提示、复制我的标识
-pages/index|edit|detail      首页（含创建/加入家庭、菜单）、编辑、详情
+pages/index|edit|detail      首页（创建/加入家庭、标签与位置筛选、菜单）、编辑、详情
+pages/locations              存放位置管理：新增、重命名、删除
 pages/admin                  用户管理（管理员）：按状态筛选，通过/拒绝/禁用/恢复
 cloudfunctions/auth          login / getMe / updateProfile
 cloudfunctions/admin         listUsers / setStatus
-cloudfunctions/family        createFamily / joinFamily / getMyFamily / leaveFamily
+cloudfunctions/family        createFamily / joinFamily / getMyFamily / leaveFamily / addLocation / renameLocation / removeLocation
 cloudfunctions/items         list / get / add / update / remove / adjustQuantity
 tests/                       自检脚本
 ```
@@ -70,27 +97,47 @@ tests/                       自检脚本
 
 `access.js`（白名单校验）在 `auth`、`admin`、`family`、`items` 四个目录各放一份**内容完全相同**的拷贝，因为云函数目录之间不能互相 require。改动时以 `cloudfunctions/family/access.js` 为准，用 `cp` 复制到其余三处；`tests/auth.test.js` 和 `tests/check-project.js` 会比对四份是否一致，不一致就报错。
 
+## 升级到存放位置版本：怎么迁移旧数据
+
+旧数据里物品的「存放位置」是自由文本。升级后**不需要手动迁移**：任何成员首次打开首页（云函数 `family` 的 `getMyFamily`）时自动迁移：
+
+1. 把预置位置和旧物品里出现过的不重复位置文本（去空格、忽略大小写，超过 10 个字的截断）合并写入该家庭的 `locations`。
+2. 旧物品改为指向对应的 `locationId`，并删除旧的 `location` 文本字段；空文本的物品位置为「未设置」。
+3. 最后给家庭打上 `locationsMigrated` 标记。
+
+迁移是幂等的：重复执行不会产生重复位置。位置列表是条件写入（只有 `locations` 不存在时才写），两位成员同时首次打开也只会有一份列表；中途失败标记不会写入，下次打开从断点继续。老物品没有的新字段（放置位置照片、低库存阈值、提醒天数）读取时按「无照片 / 不参与 / 默认规则」处理，不需要改库。一次最多迁移 1000 件物品。
+
 ## 从 v1 迁移本机数据
 
 v1 的数据只存在本机。升级后首页如果检测到本机有 v1 物品，会出现「点此导入到云端」横幅：逐条上传物品和照片，全部成功后把原数据复制到本地存储 `items_v1_backup` 再移除 `items`，不直接删除。部分失败时保留原数据，已成功的不会重复导入，可再次点击重试。某张本地照片丢失时，该物品仍会导入，只是没有照片，结果里会提示。
 
 ## 导出备份
 
-首页右上角「邀请码 / 更多」→「导出备份」，把当前家庭的物品导出为 JSON 并**复制到剪贴板**，可粘贴到备忘录或文件传输助手保存。
+首页右上角「邀请码 / 更多」→「导出备份」，把当前家庭的位置列表和物品（含新字段 `locationId`、`placePhoto`、`lowStock`、`alertDays`，以及位置名 `location`）导出为 JSON 并**复制到剪贴板**，可粘贴到备忘录或文件传输助手保存。
 
 没选 `wx.shareFileMessage`：它在开发者工具里不能用，只能发到微信聊天，且要先写临时文件；剪贴板在模拟器和真机都稳定。备份里照片只有云存储 fileID，不含图片本身。
 
 ## 自检
 
 ```
-node tests/store.test.js            # 到期日换算、排序、状态、筛选
+node tests/store.test.js            # 到期日换算、提醒天数默认规则与边界、状态、标签/位置/搜索组合筛选、备份格式
+node tests/locations.test.js        # 位置增删改与非法输入、被占用拒绝、跨家庭越权、未审核拒绝、旧数据迁移幂等、照片清理
 node tests/auth.test.js             # ADMIN_OPENIDS 解析、名单内外用户状态、名单为空、审核流程、业务函数拒绝未通过用户
 node tests/cloudfunctions.test.js   # 邀请码、成员与字段校验；内存假 SDK 跑云函数完整流程
-node tests/client.test.js           # 照片路径、备份格式、v1 导入流程、api.call
+node tests/client.test.js           # 照片路径与压缩参数、备份格式、v1 导入流程（含位置映射）、api.call
 node tests/check-project.js         # json/js 语法、页面文件、云函数目录、access.js 四份一致、环境 ID 只在 config.js
 ```
 
-这些自检没有连真实云环境。云函数在真实云数据库上的行为（例如 `where({members: openid})` 对数组字段的匹配）、照片上传、`wx.cloud` 调用，需要按上面第 3 步在模拟器里实测。
+这些自检没有连真实云环境。云函数在真实云数据库上的行为（例如 `where({members: openid})` 对数组字段的匹配）、照片上传、`wx.cloud` 调用，需要按「第一次使用」第 5 步和下面的验证清单在模拟器里实测。
+
+### 升级后验证清单
+
+1. 打开首页：旧家庭的位置标签应出现预置位置和你原来用过的位置，旧物品的位置显示正确。
+2. 菜单 →「管理存放位置」：新增、重命名（回首页看物品位置名同步变化）、删除一个有物品的位置（应被拒绝并提示）、删除空位置。
+3. 编辑物品：选「＋ 新建位置」直接新建；加放置位置照片；填「低库存阈值」和不同的提醒天数。
+4. 详情页：两张图并排，点击能预览；换掉照片后到云开发控制台 → 存储确认旧文件已被清理。
+5. 首页：切换四个标签并叠加位置、搜索，确认数字和列表一致。
+6. 用另一个已通过的账号确认能看到同样的位置列表并能增删改。
 
 ## 暂未做
 
