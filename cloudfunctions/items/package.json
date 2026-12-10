@@ -1,0 +1,9 @@
+{
+  "name": "items",
+  "version": "1.0.0",
+  "description": "家庭库存：物品读写",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}
