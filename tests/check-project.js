@@ -1,6 +1,6 @@
 // 运行：node tests/check-project.js
 // 检查：所有 .json 语法；所有 .js 语法（node --check）；app.json 里每个页面都有 wxml/wxss/js/json 四个文件；
-// 云函数目录结构（cloudfunctionRoot、index.js、package.json 依赖 wx-server-sdk、DYNAMIC_CURRENT_ENV）；环境 ID 只出现在 config.js。
+// 云函数目录结构（含 access.js 四份拷贝一致；cloudfunctionRoot、index.js、package.json 依赖 wx-server-sdk、DYNAMIC_CURRENT_ENV）；环境 ID 只出现在 config.js。
 const fs = require('fs')
 const path = require('path')
 const { execFileSync } = require('child_process')
@@ -43,12 +43,13 @@ files.filter(f => f.endsWith('.js')).forEach(f => {
 })
 
 // 云函数目录
+const CLOUD_FNS = ['family', 'items', 'auth', 'admin']
 const cfg = JSON.parse(fs.readFileSync(path.join(root, 'project.config.json'), 'utf8'))
 const cfRoot = cfg.cloudfunctionRoot
 if (!cfRoot || !fs.existsSync(path.join(root, cfRoot))) no('cloud', 'project.config.json 的 cloudfunctionRoot 缺失或目录不存在')
 else {
   ok('cloud', 'cloudfunctionRoot = ' + cfRoot)
-  ;['family', 'items'].forEach(name => {
+  ;CLOUD_FNS.forEach(name => {
     const dir = path.join(root, cfRoot, name)
     const idx = path.join(dir, 'index.js')
     let pkg = null
@@ -59,6 +60,15 @@ else {
     ok('cloud', name + ' (index.js, package.json, DYNAMIC_CURRENT_ENV)')
   })
 }
+
+// access.js 在四个云函数目录各有一份，内容必须完全一致（云函数目录之间不能互相 require）
+const crypto = require('crypto')
+const sums = CLOUD_FNS.map(n => {
+  const f = path.join(root, cfRoot || 'cloudfunctions', n, 'access.js')
+  return fs.existsSync(f) ? crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex') : n
+})
+if (new Set(sums).size === 1) ok('cloud', 'access.js 四份拷贝一致')
+else no('cloud', 'access.js 四份拷贝不一致或缺失，请从 family/access.js 复制到其余目录')
 
 // 环境 ID 只能写在 config.js（README 和 tests 除外）
 const envId = require(path.join(root, 'config.js')).ENV

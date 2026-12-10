@@ -1,8 +1,10 @@
 {
   "pages": [
+    "pages/login/login",
     "pages/index/index",
     "pages/edit/edit",
-    "pages/detail/detail"
+    "pages/detail/detail",
+    "pages/admin/admin"
   ],
   "window": {
     "navigationBarTitleText": "家庭库存",

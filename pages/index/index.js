@@ -4,7 +4,7 @@ const migrate = require('../../utils/migrate.js')
 
 Page({
   data: {
-    ready: false, error: '', family: null,
+    ready: false, error: '', family: null, isAdmin: false,
     list: [], total: 0, keyword: '', location: '', locations: [],
     legacyCount: 0, familyName: '', joinCode: ''
   },
@@ -14,10 +14,15 @@ Page({
   // 先确认有没有家庭，有则拉物品
   init() {
     wx.showLoading({ title: '加载中', mask: true })
-    return api.getMyFamily().then(family => {
-      getApp().globalData.family = family
-      this.setData({ ready: true, error: '', family: family, legacyCount: migrate.pendingCount() })
-      return family ? this.load() : null
+    // 先确认登录态；不是已通过的用户就回登录页（业务云函数本身也会拒绝，这里只是少一次无谓调用）
+    return api.getMe().then(me => {
+      if (!me || me.status !== 'approved') { wx.reLaunch({ url: '/pages/login/login' }); return null }
+      this.setData({ isAdmin: me.role === 'admin' })
+      return api.getMyFamily().then(family => {
+        getApp().globalData.family = family
+        this.setData({ ready: true, error: '', family: family, legacyCount: migrate.pendingCount() })
+        return family ? this.load() : null
+      })
     }).catch(e => this.setData({ ready: true, error: e.message }))
       .then(() => wx.hideLoading(), () => wx.hideLoading())
   },
@@ -74,9 +79,12 @@ Page({
   // ---------- 菜单：邀请码 / 导出备份 / 离开家庭 ----------
 
   openMenu() {
+    // 「用户管理」只对管理员显示；真正的权限校验在 admin 云函数里
+    const menu = [['查看邀请码', this.showInvite], ['导出备份', this.exportBackup], ['离开家庭', this.leave]]
+    if (this.data.isAdmin) menu.push(['用户管理', () => wx.navigateTo({ url: '/pages/admin/admin' })])
     wx.showActionSheet({
-      itemList: ['查看邀请码', '导出备份', '离开家庭'],
-      success: r => [this.showInvite, this.exportBackup, this.leave][r.tapIndex].call(this)
+      itemList: menu.map(m => m[0]),
+      success: r => menu[r.tapIndex][1].call(this)
     })
   },
 

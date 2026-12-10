@@ -1,0 +1,23 @@
+<scroll-view scroll-x class="chips">
+  <view wx:for="{{filters}}" wx:key="key" class="chip {{filter === item.key ? 'active' : ''}}" data-key="{{item.key}}" bindtap="onFilter">{{item.text}} {{item.count}}</view>
+</scroll-view>
+
+<view wx:if="{{shown.length === 0}}" class="empty">没有符合条件的用户</view>
+
+<view class="card row" wx:for="{{shown}}" wx:key="id">
+  <image wx:if="{{item.avatarFileId}}" class="avatar" src="{{item.avatarFileId}}" mode="aspectFill" />
+  <view wx:else class="avatar">无头像</view>
+  <view class="info">
+    <view class="name">{{item.nickname || '未设置昵称'}}<text wx:if="{{item.isAdmin}}" class="tag">管理员</text><text wx:if="{{item.isSelf}}" class="tag">我</text></view>
+    <view class="{{item.status}}">{{item.statusText}}</view>
+    <view class="muted">注册 {{item.createdText}}</view>
+  </view>
+  <view class="ops" wx:if="{{!item.isAdmin}}">
+    <block wx:if="{{item.status === 'pending'}}">
+      <view class="op" data-id="{{item.id}}" data-op="approve" bindtap="act">通过</view>
+      <view class="op danger" data-id="{{item.id}}" data-op="reject" bindtap="act">拒绝</view>
+    </block>
+    <view wx:elif="{{item.status === 'approved'}}" class="op danger" data-id="{{item.id}}" data-op="disable" bindtap="act">禁用</view>
+    <view wx:else class="op" data-id="{{item.id}}" data-op="restore" bindtap="act">恢复</view>
+  </view>
+</view>

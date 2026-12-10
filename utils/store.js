@@ -101,6 +101,13 @@ function clampQty(qty, delta) {
   return v < 0 ? 0 : v
 }
 
+// 时间戳 -> 'YYYY-MM-DD HH:mm'（本地时区）；0/空返回 ''
+function formatTime(ts) {
+  if (!ts) return ''
+  const d = new Date(ts)
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())
+}
+
 // 导出备份：当前家庭的物品 + 家庭名。照片只含云存储 fileID，不含图片本身。
 function buildBackup(family, items, now) {
   return {
@@ -114,5 +121,5 @@ function buildBackup(family, items, now) {
 
 module.exports = {
   SOON_DAYS, today, parseDate, calcExpiry, daysLeft, getStatus, statusText,
-  sortByExpiry, filterItems, locationsOf, decorate, clampQty, buildBackup
+  sortByExpiry, filterItems, locationsOf, decorate, clampQty, buildBackup, formatTime
 }

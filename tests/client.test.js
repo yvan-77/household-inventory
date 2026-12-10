@@ -11,6 +11,11 @@ assert.strictEqual(api.buildPhotoPath('f1', 1700000000000, 'ab12cd', 'wxfile://t
 assert.strictEqual(api.buildPhotoPath('f1', 1, 'r', 'http://tmp/abc'), 'f1/1-r.jpg')
 assert.strictEqual(api.buildPhotoPath('f1', 1, 'r', ''), 'f1/1-r.jpg')
 
+assert.strictEqual(api.buildAvatarPath(1700000000000, 'ab12cd', 'wxfile://tmp.PNG'), 'avatars/1700000000000-ab12cd.png')
+assert.strictEqual(api.buildAvatarPath(1, 'r', ''), 'avatars/1-r.jpg')
+assert.strictEqual(store.formatTime(new Date(2025, 0, 2, 3, 4).getTime()), '2025-01-02 03:04')
+assert.strictEqual(store.formatTime(0), '')
+
 // 备份格式
 const b = store.buildBackup({ name: '张家' }, [{ id: 'a', name: '牛奶' }], Date.UTC(2025, 0, 2, 3, 4, 5))
 assert.strictEqual(b.version, 2)
@@ -86,6 +91,24 @@ assert.strictEqual(migrate.pendingCount(), 3)
   assert.strictEqual(await api.call('items', { ok: true }), 7)
   await assert.rejects(api.call('items', { ok: false }), e => e.code === 'X' && e.message === '不行')
   await assert.rejects(api.call('down', {}), e => e.code === 'CALL_FAILED' && /已部署/.test(e.message))
+
+  // 登录态错误码：非 auth 函数统一跳登录页，auth 函数不跳；已在登录页不重复跳；业务错误不跳
+  const jumps = []
+  let route = 'pages/index/index'
+  global.getCurrentPages = () => [{ route: route }]
+  global.wx.reLaunch = o => jumps.push(o.url)
+  global.wx.cloud.callFunction = o => o.success({ result: { ok: false, code: o.data.code, message: 'm' } })
+  for (const code of ['UNAUTHORIZED', 'PENDING', 'DISABLED']) {
+    await assert.rejects(api.call('items', { code: code }), e => e.code === code)
+  }
+  assert.deepStrictEqual(jumps, ['/pages/login/login', '/pages/login/login', '/pages/login/login'])
+  await assert.rejects(api.call('auth', { code: 'PENDING' }))
+  await assert.rejects(api.call('admin', { code: 'FORBIDDEN' }))
+  await assert.rejects(api.call('family', { code: 'INVALID_INPUT' }))
+  assert.strictEqual(jumps.length, 3)
+  route = 'pages/login/login'
+  await assert.rejects(api.call('items', { code: 'PENDING' }))
+  assert.strictEqual(jumps.length, 3)
 
   console.log('client.test.js: all assertions passed')
 })().catch(e => { console.error(e); process.exit(1) })

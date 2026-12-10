@@ -7,7 +7,20 @@ function apiError(code, message) {
   return e
 }
 
-// 调用云函数；云函数返回 { ok, data } 或 { ok:false, code, message }
+// 登录态不可用（未登录 / 待审核 / 已禁用）的错误码，与 cloudfunctions/*/access.js 的 AUTH_FAIL_CODES 一致
+const AUTH_FAIL_CODES = ['UNAUTHORIZED', 'PENDING', 'DISABLED']
+const LOGIN_PAGE = 'pages/login/login'
+
+// 统一跳回登录页，已经在登录页则不动
+function goLogin() {
+  const pages = getCurrentPages()
+  const cur = pages[pages.length - 1]
+  if (cur && cur.route === LOGIN_PAGE) return
+  wx.reLaunch({ url: '/' + LOGIN_PAGE })
+}
+
+// 调用云函数；云函数返回 { ok, data } 或 { ok:false, code, message }。
+// auth 函数的错误由登录页自己处理，其余函数收到登录态错误码时统一跳回登录页。
 function call(name, data) {
   return new Promise((resolve, reject) => {
     wx.cloud.callFunction({
@@ -16,7 +29,10 @@ function call(name, data) {
       success(res) {
         const r = res.result || {}
         if (r.ok) resolve(r.data)
-        else reject(apiError(r.code, r.message))
+        else {
+          if (name !== 'auth' && AUTH_FAIL_CODES.indexOf(r.code) !== -1) goLogin()
+          reject(apiError(r.code, r.message))
+        }
       },
       fail(err) {
         reject(apiError('CALL_FAILED', '云函数调用失败，请确认已部署（' + ((err && err.errMsg) || '未知错误') + '）'))
@@ -27,6 +43,14 @@ function call(name, data) {
 
 const fam = (action, extra) => call('family', Object.assign({ action: action }, extra))
 const itm = (action, extra) => call('items', Object.assign({ action: action }, extra))
+
+// ---------- 登录与用户管理 ----------
+const auth = (action, extra) => call('auth', Object.assign({ action: action }, extra))
+const login = () => auth('login')
+const getMe = () => auth('getMe')
+const updateProfile = profile => auth('updateProfile', profile)
+const listUsers = () => call('admin', { action: 'listUsers' })
+const setStatus = (id, status) => call('admin', { action: 'setStatus', id: id, status: status })
 
 // ---------- 家庭 ----------
 const getMyFamily = () => fam('getMyFamily')
@@ -48,6 +72,11 @@ const adjustQuantity = (id, delta) => itm('adjustQuantity', { id: id, delta: del
 function buildPhotoPath(familyId, now, rand, filePath) {
   const m = /\.([A-Za-z0-9]{2,5})$/.exec(filePath || '')
   return familyId + '/' + now + '-' + rand + '.' + (m ? m[1].toLowerCase() : 'jpg')
+}
+
+function buildAvatarPath(now, rand, filePath) {
+  const m = /\.([A-Za-z0-9]{2,5})$/.exec(filePath || '')
+  return 'avatars/' + now + '-' + rand + '.' + (m ? m[1].toLowerCase() : 'jpg')
 }
 
 // 选图（压缩），返回临时路径；用户取消返回 null。上传在保存物品时才做。
@@ -80,13 +109,27 @@ function uploadPhoto(familyId, filePath) {
   })
 }
 
+// 头像传到云存储 avatars/ 目录
+function uploadAvatar(filePath) {
+  const rand = Math.random().toString(36).slice(2, 8)
+  return new Promise((resolve, reject) => {
+    wx.cloud.uploadFile({
+      cloudPath: buildAvatarPath(Date.now(), rand, filePath),
+      filePath: filePath,
+      success: res => resolve(res.fileID),
+      fail: err => reject(apiError('UPLOAD_FAILED', '头像上传失败：' + ((err && err.errMsg) || '')))
+    })
+  })
+}
+
 // 尽力删除云端文件，失败忽略（用于保存失败后清理刚上传的照片）
 function deleteFile(fileID) {
   if (fileID) wx.cloud.deleteFile({ fileList: [fileID], fail() {} })
 }
 
 module.exports = {
-  call, buildPhotoPath,
+  call, buildPhotoPath, buildAvatarPath, AUTH_FAIL_CODES,
+  login, getMe, updateProfile, listUsers, setStatus, uploadAvatar,
   getMyFamily, createFamily, joinFamily, leaveFamily,
   list, get, add, update, remove, adjustQuantity,
   pickPhoto, uploadPhoto, deleteFile
