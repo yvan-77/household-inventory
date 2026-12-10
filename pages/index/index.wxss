@@ -17,3 +17,4 @@
 .title { font-size: 32rpx; font-weight: bold; margin-bottom: 8rpx; }
 .field { background: #f6f6f6; border-radius: 8rpx; padding: 16rpx 20rpx; margin: 16rpx 0; }
 .retry { margin: 30rpx 60rpx; }
+.tags { padding-top: 0; }

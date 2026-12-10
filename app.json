@@ -4,7 +4,8 @@
     "pages/index/index",
     "pages/edit/edit",
     "pages/detail/detail",
-    "pages/admin/admin"
+    "pages/admin/admin",
+    "pages/locations/locations"
   ],
   "window": {
     "navigationBarTitleText": "家庭库存",

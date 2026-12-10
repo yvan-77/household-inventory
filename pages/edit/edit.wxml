@@ -1,9 +1,15 @@
 <view class="card">
-  <view class="label">照片</view>
+  <view class="label">物品照片</view>
   <view class="photo-row">
-    <image wx:if="{{form.photo}}" class="photo" src="{{form.photo}}" mode="aspectFill" bindtap="choosePhoto" />
-    <view wx:else class="photo add" bindtap="choosePhoto">＋ 拍照/选图</view>
-    <view wx:if="{{form.photo}}" class="link" bindtap="clearPhoto">移除照片</view>
+    <image wx:if="{{form.photo}}" class="photo" src="{{form.photo}}" mode="aspectFill" data-f="photo" bindtap="choosePhoto" />
+    <view wx:else class="photo add" data-f="photo" bindtap="choosePhoto">＋ 拍照/选图</view>
+    <view wx:if="{{form.photo}}" class="link" data-f="photo" bindtap="clearPhoto">移除照片</view>
+  </view>
+  <view class="label">放置位置照片（拍一下这个东西放在哪里，可不填）</view>
+  <view class="photo-row">
+    <image wx:if="{{form.placePhoto}}" class="photo" src="{{form.placePhoto}}" mode="aspectFill" data-f="placePhoto" bindtap="choosePhoto" />
+    <view wx:else class="photo add" data-f="placePhoto" bindtap="choosePhoto">＋ 位置照片</view>
+    <view wx:if="{{form.placePhoto}}" class="link" data-f="placePhoto" bindtap="clearPhoto">移除照片</view>
   </view>
 </view>
 
@@ -11,7 +17,14 @@
   <view class="label">名称 *</view>
   <input class="field" value="{{form.name}}" data-f="name" bindinput="onInput" placeholder="如：牛奶" />
   <view class="label">存放位置</view>
-  <input class="field" value="{{form.location}}" data-f="location" bindinput="onInput" placeholder="如：冰箱冷藏、厨房柜子" />
+  <picker range="{{locNames}}" value="{{locIndex}}" bindchange="onPickLocation">
+    <view class="field">{{locNames[locIndex]}}</view>
+  </picker>
+  <view wx:if="{{creatingLoc}}" class="newloc">
+    <input class="field grow" value="{{newLocName}}" bindinput="onNewLocName" placeholder="新位置名称，最长 10 个字" maxlength="10" focus />
+    <view class="mini" bindtap="addLocation">添加</view>
+    <view class="mini gray" bindtap="cancelNewLoc">取消</view>
+  </view>
   <view class="two">
     <view class="half">
       <view class="label">剩余数量 *</view>
@@ -46,6 +59,23 @@
     <input class="field" type="number" value="{{form.shelfDays}}" data-f="shelfDays" bindinput="onInput" placeholder="保质天数，如 180" />
   </block>
   <view class="muted" wx:if="{{expiryPreview}}">到期日：{{expiryPreview}}</view>
+</view>
+
+<view class="card">
+  <view class="label">提前提醒天数（离到期还剩几天开始标橙）</view>
+  <view class="alerts">
+    <view class="opt {{form.alertChoice === 'default' ? 'on' : ''}}" data-v="default" bindtap="onAlertChoice">默认{{defaultAlert !== '' ? '（' + defaultAlert + '天）' : ''}}</view>
+    <view class="opt {{form.alertChoice === '3' ? 'on' : ''}}" data-v="3" bindtap="onAlertChoice">3天</view>
+    <view class="opt {{form.alertChoice === '7' ? 'on' : ''}}" data-v="7" bindtap="onAlertChoice">7天</view>
+    <view class="opt {{form.alertChoice === '30' ? 'on' : ''}}" data-v="30" bindtap="onAlertChoice">30天</view>
+    <view class="opt {{form.alertChoice === '90' ? 'on' : ''}}" data-v="90" bindtap="onAlertChoice">90天</view>
+    <view class="opt {{form.alertChoice === 'custom' ? 'on' : ''}}" data-v="custom" bindtap="onAlertChoice">自定义</view>
+  </view>
+  <input wx:if="{{form.alertChoice === 'custom'}}" class="field" type="number" value="{{form.alertCustom}}" data-f="alertCustom" bindinput="onInput" placeholder="提前多少天，0-3650" />
+  <view class="muted">默认：保质期总长 ≤30 天提前 3 天，≤180 天提前 14 天，更长提前 30 天</view>
+
+  <view class="label">低库存阈值（剩余数量 ≤ 它时算「剩余少」，可不填）</view>
+  <input class="field" type="digit" value="{{form.lowStock}}" data-f="lowStock" bindinput="onInput" placeholder="如：1" />
 </view>
 
 <view class="card">

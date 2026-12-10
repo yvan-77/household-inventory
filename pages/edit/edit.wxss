@@ -9,3 +9,11 @@
 .link { color: #fa5151; margin-left: 24rpx; }
 .radio { display: block; padding: 8rpx 0; }
 .save { margin: 30rpx 20rpx 60rpx; }
+.photo-row + .label { margin-top: 28rpx; }
+.newloc { display: flex; align-items: center; }
+.grow { flex: 1; }
+.mini { margin-left: 16rpx; padding: 12rpx 24rpx; border-radius: 8rpx; background: #07c160; color: #fff; font-size: 26rpx; }
+.mini.gray { background: #f0f0f0; color: #666; }
+.alerts { display: flex; flex-wrap: wrap; }
+.opt { padding: 8rpx 24rpx; margin: 0 16rpx 12rpx 0; border-radius: 30rpx; background: #f0f0f0; font-size: 26rpx; }
+.opt.on { background: #07c160; color: #fff; }

@@ -5,7 +5,7 @@ const migrate = require('../../utils/migrate.js')
 Page({
   data: {
     ready: false, error: '', family: null, isAdmin: false,
-    list: [], total: 0, keyword: '', location: '', locations: [],
+    list: [], total: 0, keyword: '', location: '', locations: [], tag: 'all', tags: [],
     legacyCount: 0, familyName: '', joinCode: ''
   },
 
@@ -34,16 +34,23 @@ Page({
     })
   },
 
+  // 顺序：关键词 + 位置先筛，标签上的数量按这个结果统计（所以「厨房里快过期」的数量是对的），再按标签筛出列表
   refresh() {
-    const all = this.all || []
+    const family = this.data.family
+    const all = store.attachLocationNames(this.all || [], family && family.locations)
+    this.named = all
     let location = this.data.location
     const locations = store.locationsOf(all)
     if (location && locations.indexOf(location) === -1) location = '' // 该位置已无物品
     const t = store.today()
-    const list = store.sortByExpiry(store.filterItems(all, { keyword: this.data.keyword, location: location }))
-      .map(it => store.decorate(it, t))
-    this.setData({ list: list, total: all.length, locations: locations, location: location })
+    const base = store.filterItems(all.map(it => store.decorate(it, t)), { keyword: this.data.keyword, location: location })
+    const counts = store.tagCounts(base)
+    const tags = store.TAGS.map(x => ({ key: x[0], text: x[1], count: counts[x[0]] }))
+    const list = store.sortByExpiry(base.filter(it => store.matchesTag(it, this.data.tag)))
+    this.setData({ list: list, total: all.length, locations: locations, location: location, tags: tags })
   },
+
+  onTag(e) { this.setData({ tag: e.currentTarget.dataset.tag }, () => this.refresh()) },
 
   onSearch(e) { this.setData({ keyword: e.detail.value }, () => this.refresh()) },
 
@@ -80,7 +87,8 @@ Page({
 
   openMenu() {
     // 「用户管理」只对管理员显示；真正的权限校验在 admin 云函数里
-    const menu = [['查看邀请码', this.showInvite], ['导出备份', this.exportBackup], ['离开家庭', this.leave]]
+    const menu = [['查看邀请码', this.showInvite], ['管理存放位置', () => wx.navigateTo({ url: '/pages/locations/locations' })],
+      ['导出备份', this.exportBackup], ['离开家庭', this.leave]]
     if (this.data.isAdmin) menu.push(['用户管理', () => wx.navigateTo({ url: '/pages/admin/admin' })])
     wx.showActionSheet({
       itemList: menu.map(m => m[0]),
@@ -101,7 +109,7 @@ Page({
   // 导出方式选「复制到剪贴板」：开发者工具里不支持 shareFileMessage，且它只能发给微信聊天；
   // 剪贴板在模拟器和真机都可用，用户可粘贴到备忘录/文件传输助手。
   exportBackup() {
-    const backup = store.buildBackup(this.data.family, this.all || [], Date.now())
+    const backup = store.buildBackup(this.data.family, this.named || [], Date.now())
     wx.setClipboardData({ data: JSON.stringify(backup, null, 2) })
   },
 
@@ -125,7 +133,7 @@ Page({
       success: r => {
         if (!r.confirm) return
         wx.showLoading({ title: '导入中', mask: true })
-        migrate.importAll(api, this.data.family.id, (done, total) => wx.showLoading({ title: '导入 ' + done + '/' + total, mask: true }))
+        migrate.importAll(api, this.data.family, (done, total) => wx.showLoading({ title: '导入 ' + done + '/' + total, mask: true }))
           .then(res => {
             wx.hideLoading()
             let msg = '已导入 ' + res.imported + ' 件'

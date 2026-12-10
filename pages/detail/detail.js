@@ -1,6 +1,12 @@
 const store = require('../../utils/store.js')
 const api = require('../../utils/api.js')
 
+// 位置名来自首页缓存的家庭位置列表（globalData.family.locations）
+function show(it) {
+  const family = getApp().globalData.family
+  return store.decorate(store.attachLocationNames([it], family && family.locations)[0], store.today())
+}
+
 Page({
   data: { item: null },
 
@@ -10,7 +16,7 @@ Page({
 
   load() {
     return api.get(this.id).then(it => {
-      this.setData({ item: store.decorate(it, store.today()) })
+      this.setData({ item: show(it) })
     }).catch(e => {
       this.setData({ item: null })
       if (e.code !== 'NOT_FOUND') wx.showToast({ title: e.message, icon: 'none' })
@@ -23,14 +29,16 @@ Page({
     if (this.busy) return
     this.busy = true
     api.adjustQuantity(this.id, d)
-      .then(it => this.setData({ item: store.decorate(it, store.today()) }))
+      .then(it => this.setData({ item: show(it) }))
       .catch(e => wx.showToast({ title: e.message, icon: 'none' }))
       .then(() => { this.busy = false })
   },
 
-  preview() {
-    const p = this.data.item.photo
-    if (p) wx.previewImage({ urls: [p] })
+  // 点任意一张图都可以左右滑动预览物品照片和放置位置照片
+  preview(e) {
+    const it = this.data.item
+    const urls = [it.photo, it.placePhoto].filter(Boolean)
+    if (urls.length) wx.previewImage({ current: e.currentTarget.dataset.src, urls: urls })
   },
 
   edit() { wx.navigateTo({ url: '/pages/edit/edit?id=' + this.id }) },

@@ -31,6 +31,10 @@
     <input class="search" placeholder="按名称搜索" value="{{keyword}}" bindinput="onSearch" confirm-type="search" />
   </view>
 
+  <scroll-view scroll-x class="chips tags">
+    <view wx:for="{{tags}}" wx:key="key" class="chip {{tag === item.key ? 'active' : ''}}" data-tag="{{item.key}}" bindtap="onTag">{{item.text}} {{item.count}}</view>
+  </scroll-view>
+
   <scroll-view scroll-x class="chips" wx:if="{{locations.length}}">
     <view class="chip {{location === '' ? 'active' : ''}}" data-loc="" bindtap="onPickLocation">全部</view>
     <view wx:for="{{locations}}" wx:key="*this" class="chip {{location === item ? 'active' : ''}}" data-loc="{{item}}" bindtap="onPickLocation">{{item}}</view>
@@ -44,7 +48,7 @@
     <view wx:else class="thumb ph">无图</view>
     <view class="info">
       <view class="name">{{item.name}}</view>
-      <view class="muted">{{item.location || '未填位置'}} · 剩 {{item.qty}}{{item.unit}}</view>
+      <view class="muted">{{item.location || '未设置位置'}} · 剩 {{item.qty}}{{item.unit}}<text wx:if="{{item.isLow}}" class="soon"> · 库存少</text></view>
       <view class="{{item.status}}">{{item.statusText}}<text wx:if="{{item.expiry}}" class="muted">（{{item.expiry}}）</text></view>
     </view>
   </view>

@@ -1,0 +1,7 @@
+.tip { margin: 20rpx 30rpx 0; }
+.row { display: flex; align-items: center; }
+.name { flex: 1; font-size: 32rpx; }
+.op { padding: 8rpx 24rpx; margin-left: 16rpx; border-radius: 8rpx; background: #f0f0f0; font-size: 26rpx; }
+.op.danger { background: #fff; color: #fa5151; border: 1rpx solid #fa5151; }
+.empty { text-align: center; color: #999; margin-top: 120rpx; }
+.add { margin: 30rpx 20rpx 60rpx; }

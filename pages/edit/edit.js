@@ -1,26 +1,37 @@
 const store = require('../../utils/store.js')
 const api = require('../../utils/api.js')
 
+const ALERT_PRESETS = ['3', '7', '30', '90']
+const NEW_LOCATION = '＋ 新建位置'
+
 Page({
   data: {
     id: '',
     form: {
-      photo: '', name: '', location: '', qty: '1', unit: '个',
+      photo: '', placePhoto: '', name: '', locationId: '', qty: '1', unit: '个',
       buyDate: '', expiryMode: 'date', expiryDate: '', produceDate: '', shelfDays: '',
+      lowStock: '', alertChoice: 'default', alertCustom: '',
       price: '', platform: '', note: ''
     },
-    expiryPreview: ''
+    expiryPreview: '', defaultAlert: '',
+    locNames: [], locIndex: 0, creatingLoc: false, newLocName: ''
   },
 
   onLoad(q) {
+    this.buildLocations('')
     if (q.id) {
       wx.setNavigationBarTitle({ title: '编辑物品' })
       api.get(q.id).then(it => {
+        this.createdAt = it.createdAt
+        const preset = ALERT_PRESETS.indexOf(String(it.alertDays)) !== -1
         const form = Object.assign({}, this.data.form, it, {
           qty: String(it.qty), price: it.price === '' || it.price == null ? '' : String(it.price),
-          shelfDays: it.shelfDays == null ? '' : String(it.shelfDays)
+          shelfDays: it.shelfDays == null ? '' : String(it.shelfDays),
+          lowStock: it.lowStock == null ? '' : String(it.lowStock),
+          alertChoice: it.alertDays == null ? 'default' : (preset ? String(it.alertDays) : 'custom'),
+          alertCustom: it.alertDays == null || preset ? '' : String(it.alertDays)
         })
-        this.setData({ id: it.id, form: form }, this.updatePreview)
+        this.setData({ id: it.id, form: form }, () => { this.buildLocations(form.locationId); this.updatePreview() })
       }).catch(e => {
         this.saving = true // 加载失败时禁止保存，避免把空表单当成新物品提交
         wx.showToast({ title: e.code === 'NOT_FOUND' ? '物品不存在' : e.message, icon: 'none' })
@@ -40,16 +51,62 @@ Page({
   },
 
   updatePreview() {
-    this.setData({ expiryPreview: store.calcExpiry(this.data.form) })
+    const f = this.data.form
+    const expiry = store.calcExpiry(f)
+    // 「默认」选项旁显示按总保质期算出的天数（没有到期日时不显示）
+    const defaultAlert = expiry ? store.alertDaysOf({ buyDate: f.buyDate, expiry: expiry, createdAt: this.createdAt }, store.today()) : ''
+    this.setData({ expiryPreview: expiry, defaultAlert: defaultAlert })
   },
 
-  choosePhoto() {
+  // ---------- 提前提醒天数 ----------
+
+  onAlertChoice(e) { this.setData({ 'form.alertChoice': e.currentTarget.dataset.v }) },
+
+  // ---------- 存放位置：可直接新建，不用跳页 ----------
+
+  locations() {
+    const family = getApp().globalData.family
+    return (family && family.locations) || []
+  },
+
+  buildLocations(selectedId) {
+    const locs = this.locations()
+    const i = locs.findIndex(l => l.id === selectedId)
+    this.setData({ locNames: ['未设置'].concat(locs.map(l => l.name), NEW_LOCATION), locIndex: i + 1 })
+  },
+
+  onPickLocation(e) {
+    const idx = Number(e.detail.value)
+    const locs = this.locations()
+    if (idx === locs.length + 1) return this.setData({ creatingLoc: true })
+    this.setData({ locIndex: idx, creatingLoc: false, 'form.locationId': idx === 0 ? '' : locs[idx - 1].id })
+  },
+
+  onNewLocName(e) { this.setData({ newLocName: e.detail.value }) },
+
+  cancelNewLoc() { this.setData({ creatingLoc: false, newLocName: '' }) },
+
+  addLocation() {
+    const name = this.data.newLocName.trim()
+    if (!name) return wx.showToast({ title: '请填写位置名称', icon: 'none' })
+    api.addLocation(name).then(family => {
+      getApp().globalData.family = family
+      const made = family.locations.find(l => l.name === name)
+      this.setData({ creatingLoc: false, newLocName: '', 'form.locationId': made ? made.id : '' })
+      this.buildLocations(made ? made.id : '')
+    }).catch(e => wx.showToast({ title: e.message, icon: 'none' }))
+  },
+
+  // ---------- 照片：物品照片 / 放置位置照片 ----------
+
+  choosePhoto(e) {
+    const f = e.currentTarget.dataset.f
     api.pickPhoto().then(p => {
-      if (p) this.setData({ 'form.photo': p })
+      if (p) this.setData({ ['form.' + f]: p })
     }).catch(() => wx.showToast({ title: '选择照片失败', icon: 'none' }))
   },
 
-  clearPhoto() { this.setData({ 'form.photo': '' }) },
+  clearPhoto(e) { this.setData({ ['form.' + e.currentTarget.dataset.f]: '' }) },
 
   save() {
     const f = this.data.form
@@ -59,6 +116,15 @@ Page({
     if (f.qty === '' || isNaN(qty) || qty < 0) return wx.showToast({ title: '剩余数量不正确', icon: 'none' })
     const price = f.price === '' ? '' : Number(f.price)
     if (price !== '' && (isNaN(price) || price < 0)) return wx.showToast({ title: '价格不正确', icon: 'none' })
+    const lowStock = f.lowStock === '' ? null : Number(f.lowStock)
+    if (lowStock !== null && (isNaN(lowStock) || lowStock < 0)) return wx.showToast({ title: '低库存阈值不正确', icon: 'none' })
+    let alertDays = null // 「默认」
+    if (f.alertChoice === 'custom') {
+      alertDays = Number(f.alertCustom)
+      if (f.alertCustom === '' || !Number.isInteger(alertDays) || alertDays < 0 || alertDays > 3650) {
+        return wx.showToast({ title: '提前提醒天数请填 0-3650 的整数', icon: 'none' })
+      }
+    } else if (f.alertChoice !== 'default') alertDays = Number(f.alertChoice)
 
     // 保质期：整组留空 = 不记录；填了就必须能算出到期日
     const filled = f.expiryMode === 'produce' ? (f.produceDate || f.shelfDays) : f.expiryDate
@@ -66,7 +132,8 @@ Page({
     if (filled && !expiry) return wx.showToast({ title: '保质期信息不完整或不正确', icon: 'none' })
 
     const item = {
-      name: name, location: f.location.trim(), qty: qty, unit: f.unit.trim() || '个',
+      name: name, locationId: f.locationId, qty: qty, unit: f.unit.trim() || '个',
+      lowStock: lowStock, alertDays: alertDays,
       buyDate: f.buyDate, price: price, platform: f.platform.trim(), note: f.note.trim(),
       expiry: expiry, expiryMode: f.expiryMode, produceDate: f.produceDate, shelfDays: f.shelfDays === '' ? null : Number(f.shelfDays)
     }
@@ -76,21 +143,24 @@ Page({
     this.saving = true
     wx.showLoading({ title: '保存中', mask: true })
 
-    // 新选的照片是本地临时路径，保存时上传；已有照片是 cloud:// fileID，原样提交。
-    // 旧照片由云函数在更新/删除时清理；保存失败则清掉刚上传的这张。
-    const isNew = f.photo && f.photo.indexOf('cloud://') !== 0
-    const uploading = isNew ? api.uploadPhoto(family.id, f.photo) : Promise.resolve(f.photo)
-    let uploaded = ''
-    uploading.then(fileID => {
-      if (isNew) uploaded = fileID
-      item.photo = fileID
+    // 新选的照片是本地临时路径，保存时压缩并上传；已有照片是 cloud:// fileID，原样提交。
+    // 旧照片由云函数在更新/删除时清理；保存失败则清掉刚上传的新照片。
+    const uploaded = []
+    const prepare = key => {
+      const p = f[key]
+      if (!p || p.indexOf('cloud://') === 0) return Promise.resolve(p)
+      return api.uploadPhoto(family.id, p).then(fileID => { uploaded.push(fileID); return fileID })
+    }
+    prepare('photo').then(photo => prepare('placePhoto').then(placePhoto => {
+      item.photo = photo
+      item.placePhoto = placePhoto
       return this.data.id ? api.update(this.data.id, item) : api.add(item)
-    }).then(() => {
+    })).then(() => {
       wx.hideLoading()
       wx.navigateBack()
     }).catch(e => {
       wx.hideLoading()
-      api.deleteFile(uploaded)
+      uploaded.forEach(api.deleteFile)
       wx.showToast({ title: e.message || '保存失败', icon: 'none' })
     }).then(() => { this.saving = false })
   }

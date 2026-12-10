@@ -1,6 +1,15 @@
 <view wx:if="{{!item}}" class="empty">物品不存在或已删除</view>
 <block wx:else>
-  <image wx:if="{{item.photo}}" class="cover" src="{{item.photo}}" mode="aspectFill" bindtap="preview" />
+  <view class="photos" wx:if="{{item.photo || item.placePhoto}}">
+    <view class="ph-box" wx:if="{{item.photo}}">
+      <image class="cover" src="{{item.photo}}" mode="aspectFill" data-src="{{item.photo}}" bindtap="preview" />
+      <view class="ph-tag">物品</view>
+    </view>
+    <view class="ph-box" wx:if="{{item.placePhoto}}">
+      <image class="cover" src="{{item.placePhoto}}" mode="aspectFill" data-src="{{item.placePhoto}}" bindtap="preview" />
+      <view class="ph-tag">放置位置</view>
+    </view>
+  </view>
 
   <view class="card">
     <view class="title">{{item.name}}</view>
@@ -14,7 +23,9 @@
   </view>
 
   <view class="card">
-    <view class="kv"><text class="k">存放位置</text><text>{{item.location || '-'}}</text></view>
+    <view class="kv"><text class="k">存放位置</text><text>{{item.location || '未设置'}}</text></view>
+    <view class="kv"><text class="k">低库存提醒</text><text>{{item.lowStock == null ? '未设置' : '剩余 ≤ ' + item.lowStock + item.unit + (item.isLow ? '（库存少）' : '')}}</text></view>
+    <view class="kv" wx:if="{{item.expiry}}"><text class="k">到期提醒</text><text>提前 {{item.effectiveAlertDays}} 天{{item.alertDays == null ? '（默认）' : ''}}</text></view>
     <view class="kv"><text class="k">购买日期</text><text>{{item.buyDate || '-'}}</text></view>
     <view class="kv"><text class="k">购买价格</text><text>{{item.price === '' || item.price == null ? '-' : '¥' + item.price}}</text></view>
     <view class="kv"><text class="k">购买平台</text><text>{{item.platform || '-'}}</text></view>

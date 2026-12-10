@@ -18,20 +18,28 @@ assert.strictEqual(store.formatTime(0), '')
 
 // 备份格式
 const b = store.buildBackup({ name: '张家' }, [{ id: 'a', name: '牛奶' }], Date.UTC(2025, 0, 2, 3, 4, 5))
-assert.strictEqual(b.version, 2)
+assert.strictEqual(b.version, 3)
 assert.strictEqual(b.exportedAt, '2025-01-02T03:04:05.000Z')
 assert.strictEqual(b.family.name, '张家')
 assert.strictEqual(b.items.length, 1)
 assert.strictEqual(JSON.parse(JSON.stringify(b)).items[0].name, '牛奶')
 
+// 上传前压缩参数：质量 60；宽度超过 1280 才指定缩放宽度，小图不放大
+assert.deepStrictEqual(api.compressOptions({ width: 4000, height: 3000 }), { quality: 60, compressedWidth: 1280 })
+assert.deepStrictEqual(api.compressOptions({ width: 1280 }), { quality: 60 })
+assert.deepStrictEqual(api.compressOptions({ width: 800 }), { quality: 60 })
+assert.deepStrictEqual(api.compressOptions(null), { quality: 60 })
+
 // v1 数据 -> 云端字段：结果必须通过云函数的校验
 const v1 = { id: 'i1', createdAt: 1, updatedAt: 2, photo: 'wxfile://x.jpg', name: ' 酱油 ', location: '厨房柜', qty: 2, unit: '瓶',
   buyDate: '2025-01-01', price: 12.5, platform: '盒马', note: '', expiry: '2026-01-01', expiryMode: 'date', produceDate: '', shelfDays: null }
-const c = migrate.toCloudItem(v1)
+const c = migrate.toCloudItem(v1, 'l0000abcd')
 assert.strictEqual('id' in c, false)
 assert.strictEqual('photo' in c, false)
 assert.strictEqual(c.name, '酱油')
-assert.strictEqual(itemsLib.validateItem(c, 'f1').ok, true)
+assert.strictEqual('location' in c, false)
+assert.deepStrictEqual([c.locationId, c.placePhoto, c.lowStock, c.alertDays], ['l0000abcd', '', null, null])
+assert.strictEqual(itemsLib.validateItem(c, 'f1', ['l0000abcd']).ok, true)
 const odd = migrate.toCloudItem({ name: 'x', qty: '3', price: '', shelfDays: '30', expiryMode: 'produce', produceDate: '2025-01-01' })
 assert.strictEqual(odd.qty, 3)
 assert.strictEqual(odd.price, '')
@@ -48,13 +56,15 @@ global.wx = {
   removeStorageSync: k => { delete storage[k] }
 }
 const legacy = [
-  { id: 'a', name: 'A', qty: 1, photo: 'wxfile://a.jpg' },
-  { id: 'b', name: 'B', qty: 1, photo: '' },
-  { id: 'c', name: 'C', qty: 1, photo: 'wxfile://missing.jpg' }
+  { id: 'a', name: 'A', qty: 1, photo: 'wxfile://a.jpg', location: '厨房' },          // 已有同名位置
+  { id: 'b', name: 'B', qty: 1, photo: '', location: ' 冰箱 ' },                       // 新位置
+  { id: 'c', name: 'C', qty: 1, photo: 'wxfile://missing.jpg', location: '冰箱' }     // 复用刚建的
 ]
 let failName = 'B'
-const added = [], deletedFiles = []
+const added = [], deletedFiles = [], addedLocations = []
+const family = { id: 'f1', locations: [{ id: 'l0000aaaa', name: '厨房' }] }
 const fakeApi = {
+  addLocation: name => { addedLocations.push(name); family.locations = family.locations.concat({ id: 'l0000bbbb', name: name }); return Promise.resolve(family) },
   uploadPhoto: (fid, p) => p.indexOf('missing') !== -1 ? Promise.reject(new Error('no file')) : Promise.resolve('cloud://env/' + fid + '/up.jpg'),
   add: item => item.name === failName ? Promise.reject(new Error('boom')) : (added.push(item), Promise.resolve(item)),
   deleteFile: f => deletedFiles.push(f)
@@ -65,8 +75,11 @@ assert.strictEqual(migrate.pendingCount(), 3)
 ;(async () => {
   const progress = []
   // 第一轮：B 失败 -> 不删除本地数据，A、C 记为已迁移
-  let r = await migrate.importAll(fakeApi, 'f1', (d, t) => progress.push([d, t]))
-  assert.deepStrictEqual(r, { total: 3, imported: 2, failed: 1, photoFailed: 1 })
+  let r = await migrate.importAll(fakeApi, family, (d, t) => progress.push([d, t]))
+  assert.deepStrictEqual([r.total, r.imported, r.failed, r.photoFailed], [3, 2, 1, 1])
+  assert.deepStrictEqual(addedLocations, ['冰箱'])                     // 只新建一次
+  assert.strictEqual(added[0].locationId, 'l0000aaaa')
+  assert.strictEqual(r.locations.length, 2)
   assert.deepStrictEqual(progress, [[1, 3], [2, 3], [3, 3]])
   assert.ok(storage.items && !storage.items_v1_backup)
   assert.deepStrictEqual(storage.items_v1_migrated, ['a', 'c'])
@@ -78,16 +91,33 @@ assert.strictEqual(migrate.pendingCount(), 3)
 
   // 第二轮：只重试 B；成功后留备份并移除原数据，且不重复导入 A、C
   failName = ''
-  r = await migrate.importAll(fakeApi, 'f1')
-  assert.deepStrictEqual(r, { total: 1, imported: 1, failed: 0, photoFailed: 0 })
+  r = await migrate.importAll(fakeApi, family)
+  assert.deepStrictEqual([r.total, r.imported, r.failed, r.photoFailed], [1, 1, 0, 0])
+  assert.strictEqual(added[2].locationId, 'l0000bbbb')                 // 第二轮复用已建的位置
   assert.strictEqual(added.length, 3)
   assert.strictEqual(storage.items, undefined)
   assert.strictEqual(storage.items_v1_migrated, undefined)
   assert.strictEqual(storage.items_v1_backup.length, 3)
   assert.strictEqual(migrate.pendingCount(), 0)
 
+  // 上传前压缩：大图指定宽度，压缩后的临时路径才上传；压缩失败退回原图
+  const calls = []
+  global.wx.getImageInfo = o => o.success({ width: 3000, height: 2000 })
+  global.wx.compressImage = o => { calls.push(o); o.success({ tempFilePath: 'wxfile://small.jpg' }) }
+  global.wx.cloud = { uploadFile: o => { calls.push({ uploaded: o.filePath, cloudPath: o.cloudPath }); o.success({ fileID: 'cloud://e/' + o.cloudPath }) } }
+  assert.ok((await api.uploadPhoto('f1', 'wxfile://big.jpg')).indexOf('cloud://e/f1/') === 0)
+  assert.deepStrictEqual([calls[0].quality, calls[0].compressedWidth, calls[0].src], [60, 1280, 'wxfile://big.jpg'])
+  assert.strictEqual(calls[1].uploaded, 'wxfile://small.jpg')
+  global.wx.compressImage = o => o.fail({ errMsg: 'fail' })
+  await api.uploadPhoto('f1', 'wxfile://orig.jpg')
+  assert.strictEqual(calls[calls.length - 1].uploaded, 'wxfile://orig.jpg')
+  global.wx.getImageInfo = o => o.fail({})
+  global.wx.compressImage = o => { calls.push(o); o.success({ tempFilePath: 'wxfile://s2.jpg' }) }
+  await api.uploadPhoto('f1', 'wxfile://x.jpg')
+  assert.strictEqual(calls[calls.length - 2].compressedWidth, undefined)   // 取不到尺寸只压质量
+
   // api.call：ok / 业务错误 / 调用失败
-  global.wx.cloud = { callFunction: o => o.name === 'down' ? o.fail({ errMsg: 'cloud.callFunction:fail' }) : o.success({ result: o.data.ok ? { ok: true, data: 7 } : { ok: false, code: 'X', message: '不行' } }) }
+  global.wx.cloud = { uploadFile: global.wx.cloud.uploadFile, callFunction: o => o.name === 'down' ? o.fail({ errMsg: 'cloud.callFunction:fail' }) : o.success({ result: o.data.ok ? { ok: true, data: 7 } : { ok: false, code: 'X', message: '不行' } }) }
   assert.strictEqual(await api.call('items', { ok: true }), 7)
   await assert.rejects(api.call('items', { ok: false }), e => e.code === 'X' && e.message === '不行')
   await assert.rejects(api.call('down', {}), e => e.code === 'CALL_FAILED' && /已部署/.test(e.message))

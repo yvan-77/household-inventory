@@ -57,6 +57,10 @@ const getMyFamily = () => fam('getMyFamily')
 const createFamily = name => fam('createFamily', { name: name })
 const joinFamily = inviteCode => fam('joinFamily', { inviteCode: inviteCode })
 const leaveFamily = () => fam('leaveFamily')
+// 存放位置（家庭共用，成员都能改）。返回更新后的家庭信息（含 locations）
+const addLocation = name => fam('addLocation', { name: name })
+const renameLocation = (id, name) => fam('renameLocation', { id: id, name: name })
+const removeLocation = id => fam('removeLocation', { id: id })
 
 // ---------- 物品 ----------
 const list = () => itm('list')
@@ -96,17 +100,46 @@ function pickPhoto() {
   })
 }
 
-// 上传到云存储，返回 fileID
+// 上传前压缩：JPEG 质量 60，长边超过 1280px 时按宽度等比缩到 1280（本来就小的不放大）。
+// 用 wx.compressImage（原生压缩，不占用 canvas 和内存）；quality 只对 jpg 生效，png 等格式可能不变小。
+// 压缩失败（旧基础库、格式不支持）退回原图继续上传，不让保存失败。
+const PHOTO_MAX_WIDTH = 1280
+const PHOTO_QUALITY = 60
+
+function compressOptions(info) {
+  const o = { quality: PHOTO_QUALITY }
+  if (info && info.width > PHOTO_MAX_WIDTH) o.compressedWidth = PHOTO_MAX_WIDTH
+  return o
+}
+
+function compressPhoto(filePath) {
+  return new Promise(resolve => {
+    wx.getImageInfo({
+      src: filePath,
+      success: info => run(info),
+      fail: () => run(null)
+    })
+    function run(info) {
+      wx.compressImage(Object.assign({
+        src: filePath,
+        success: r => resolve(r.tempFilePath || filePath),
+        fail: () => resolve(filePath)
+      }, compressOptions(info)))
+    }
+  })
+}
+
+// 压缩后上传到云存储，返回 fileID。物品照片和放置位置照片都走这里。
 function uploadPhoto(familyId, filePath) {
   const rand = Math.random().toString(36).slice(2, 8)
-  return new Promise((resolve, reject) => {
+  return compressPhoto(filePath).then(path => new Promise((resolve, reject) => {
     wx.cloud.uploadFile({
-      cloudPath: buildPhotoPath(familyId, Date.now(), rand, filePath),
-      filePath: filePath,
+      cloudPath: buildPhotoPath(familyId, Date.now(), rand, path),
+      filePath: path,
       success: res => resolve(res.fileID),
       fail: err => reject(apiError('UPLOAD_FAILED', '照片上传失败：' + ((err && err.errMsg) || '')))
     })
-  })
+  }))
 }
 
 // 头像传到云存储 avatars/ 目录
@@ -128,9 +161,9 @@ function deleteFile(fileID) {
 }
 
 module.exports = {
-  call, buildPhotoPath, buildAvatarPath, AUTH_FAIL_CODES,
+  call, buildPhotoPath, buildAvatarPath, compressOptions, PHOTO_MAX_WIDTH, PHOTO_QUALITY, AUTH_FAIL_CODES,
   login, getMe, updateProfile, listUsers, setStatus, uploadAvatar,
-  getMyFamily, createFamily, joinFamily, leaveFamily,
+  getMyFamily, createFamily, joinFamily, leaveFamily, addLocation, renameLocation, removeLocation,
   list, get, add, update, remove, adjustQuantity,
   pickPhoto, uploadPhoto, deleteFile
 }

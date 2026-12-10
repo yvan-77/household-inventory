@@ -9,12 +9,16 @@ const DONE_KEY = 'items_v1_migrated'
 
 // ---------- 纯逻辑 ----------
 
-// v1 物品 -> 云端 add 接口的字段（不含 photo）；丢弃 id/createdAt/updatedAt/本地照片路径
-function toCloudItem(it) {
+// v1 物品 -> 云端 add 接口的字段（不含 photo）；丢弃 id/createdAt/updatedAt/本地照片路径。
+// v1 的位置是自由文本，由调用方解析成 locationId 传进来；新字段给安全默认值。
+function toCloudItem(it, locationId) {
   const days = Number(it.shelfDays)
   return {
     name: String(it.name == null ? '' : it.name).trim(),
-    location: String(it.location || ''),
+    locationId: locationId || '',
+    placePhoto: '',
+    lowStock: null,
+    alertDays: null,
     qty: Number(it.qty) || 0,
     unit: String(it.unit || '个'),
     buyDate: it.buyDate || '',
@@ -34,6 +38,14 @@ function pendingItems(all, doneIds) {
   return all.filter(it => it && it.id && !done[it.id])
 }
 
+// 位置文本去首尾空格、截到 10 个字（与云函数的位置名规则一致），忽略大小写比较
+const LOCATION_NAME_MAX = 10
+const cleanName = t => String(t || '').trim().slice(0, LOCATION_NAME_MAX).trim()
+const findLocation = (locations, text) => {
+  const k = cleanName(text).toLowerCase()
+  return k ? (locations || []).find(l => l.name.toLowerCase() === k) : null
+}
+
 // ---------- 存储 ----------
 
 function read(key) {
@@ -46,16 +58,31 @@ function pendingCount() {
 
 // 导入到云端。api 由调用方传入（避免循环依赖）；onProgress(done, total)。
 // 返回 Promise<{ total, imported, failed, photoFailed }>
-function importAll(api, familyId, onProgress) {
+function importAll(api, family, onProgress) {
+  const familyId = family.id
+  let locations = family.locations || []
   const all = read(KEY)
   const todo = pendingItems(all, read(DONE_KEY))
   const result = { total: todo.length, imported: 0, failed: 0, photoFailed: 0 }
 
+  // v1 的位置文本 -> locationId：已有同名位置就用，没有就新建；新建失败（名称非法、超上限）则该物品不设位置
+  function resolveLocation(text) {
+    const hit = findLocation(locations, text)
+    if (hit) return Promise.resolve(hit.id)
+    const name = cleanName(text)
+    if (!name) return Promise.resolve('')
+    return api.addLocation(name).then(f => {
+      locations = f.locations
+      const made = findLocation(locations, name)
+      return made ? made.id : ''
+    }, () => '')
+  }
+
   function one(it) {
     // 本地照片丢失或上传失败时，物品仍导入（不带照片），计入 photoFailed；原数据保留在本地备份里
     const photo = it.photo ? api.uploadPhoto(familyId, it.photo).catch(() => { result.photoFailed++; return '' }) : Promise.resolve('')
-    return photo.then(fileID => api.add(Object.assign(toCloudItem(it), { photo: fileID })).catch(e => {
-      api.deleteFile(fileID)
+    return Promise.all([photo, resolveLocation(it.location)]).then(r => api.add(Object.assign(toCloudItem(it, r[1]), { photo: r[0] })).catch(e => {
+      api.deleteFile(r[0])
       throw e
     }))
   }
@@ -70,6 +97,7 @@ function importAll(api, familyId, onProgress) {
         wx.removeStorageSync(KEY)
         wx.removeStorageSync(DONE_KEY)
       }
+      result.locations = locations // 导入过程中新建的位置，调用方可据此刷新缓存
       return result
     })
 }
